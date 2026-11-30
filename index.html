@@ -41,6 +41,9 @@
   .item:last-child { border-bottom: 0; }
   .when { color: var(--accent); font-size: 16px; }
   .item h3 { margin: 0; font-size: 18px; font-weight: 400; }
+  .title-link { color: inherit; font-size: 18px; text-decoration: none; }
+  .title-link:hover { text-decoration: underline; }
+  .item.done .title-link, .item.done .sub { color: var(--muted); }
   .sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
   .row-actions, .block-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .tick { display: inline-flex; align-items: center; margin-right: 6px; }
@@ -86,6 +89,7 @@
   .textbtn { border: 0; background: none; color: var(--muted); font-size: 15px; padding: 8px 0; min-height: 40px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--side); color: #fff; border-radius: 12px; padding: 8px 14px; max-width: min(420px, calc(100% - 32px)); opacity: 0; pointer-events: none; transition: .2s; z-index: 40; text-align: center; }
   .toast.show { opacity: 1; }
+  .toast small { display: block; margin-top: 4px; font-family: "IBM Plex Sans KR", sans-serif; font-size: 12px; letter-spacing: 0; opacity: .85; }
   @media (max-width: 800px) {
     body { display: block; padding-bottom: 84px; }
     aside { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; flex-direction: row; align-items: center; gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
@@ -150,8 +154,9 @@
 <script type="module">
 
 /* Progress stays in this browser (localStorage keys start with "quizlet-").
-   Signed-in progress syncs only to users/{uid}/quizletProgress/{setId}.
-   Never read or write users/{uid}/data or any other subcollection. */
+   Signed-in progress syncs to one document: users/{uid}/data/quizletProgress.
+   That sits beside records/dailybread docs (todos, dailybread, …) and does not replace them.
+   A one-time read of the old users/{uid}/quizletProgress collection migrates anything already there. */
 
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyAz01u9o0t2CP0c2Z0OIJArte0Ma3Mef5g",
@@ -215,9 +220,24 @@ function loadJson(key, fallback) {
   }
 }
 
+function seoulParts(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short"
+  }).formatToParts(date || new Date());
+  const get = (type) => parts.find((p) => p.type === type).value;
+  const weekday = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[get("weekday")];
+  return { y: Number(get("year")), m: Number(get("month")), d: Number(get("day")), weekday: weekday };
+}
 function todayISO() {
-  const d = new Date();
-  return isoFromParts(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  const p = seoulParts();
+  return isoFromParts(p.y, p.m, p.d);
+}
+function isSunday() {
+  return seoulParts().weekday === 0;
 }
 function isoFromParts(y, m, d) {
   return y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
@@ -329,8 +349,9 @@ function isCustomCatalog() {
 function normalizeRec(raw) {
   if (!raw || typeof raw !== "object") return null;
   const reviews = Array.isArray(raw.reviews) ? raw.reviews : [];
-  const clean = [...new Set(reviews.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+  let clean = [...new Set(reviews.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
   const completedAt = /^\d{4}-\d{2}-\d{2}$/.test(raw.completedAt || "") ? raw.completedAt : null;
+  if (completedAt) clean = clean.filter((d) => d > completedAt);
   const updatedAt = typeof raw.updatedAt === "string" ? raw.updatedAt : "";
   if (!completedAt && clean.length === 0) return null;
   return { completedAt, reviews: clean, updatedAt };
@@ -369,12 +390,12 @@ function hideToast() {
   const el = $("toast");
   if (el) el.classList.remove("show");
 }
-function toast(msg) {
+function toast(msg, detail) {
   const el = $("toast");
-  el.textContent = msg;
+  el.innerHTML = esc(msg) + (detail ? "<small>" + esc(detail) + "</small>" : "");
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+  toastTimer = setTimeout(() => el.classList.remove("show"), detail ? 7000 : 3200);
 }
 let syncText = "이 브라우저에 저장해요.";
 let syncBad = false;
@@ -427,7 +448,7 @@ function upcoming() {
     .sort((a, b) => a.sch.delta - b.sch.delta || cmpKey(a.set.title, b.set.title));
 }
 function todaysNewChapter() {
-  if (new Date().getDay() === 0) return { sunday: true, set: null, done: false };
+  if (isSunday()) return { sunday: true, set: null, done: false };
   const today = todayISO();
   let furthestBefore = -1;
   catalog.forEach((s, i) => {
@@ -493,24 +514,45 @@ function setRow(set) {
 function weekdayName(iso) {
   return ["일", "월", "화", "수", "목", "금", "토"][new Date(parseUTC(iso)).getUTCDay()];
 }
-function renderToday() {
-  const due = dueSets();
-  const soon = upcoming();
+function reviewsExceptToday(rec) {
   const today = todayISO();
-  const [y, m, d] = today.split("-");
+  return rec && rec.reviews ? rec.reviews.filter((d) => d !== today) : [];
+}
+function dueReviewItems() {
+  const today = todayISO();
   const fresh = todaysNewChapter();
-  let freshHtml = '<div class="suggest"><h2>오늘의 새 챕터</h2>';
+  const skip = fresh.set ? fresh.set.id : "";
+  return catalog.map((set) => {
+    const rec = progress[set.id];
+    if (!rec || !rec.completedAt || set.id === skip) return null;
+    const sch = scheduleOf({ completedAt: rec.completedAt, reviews: reviewsExceptToday(rec), updatedAt: rec.updatedAt });
+    if (!sch || sch.finished || sch.delta > 0) return null;
+    return { set: set, sch: sch, done: rec.reviews.includes(today) };
+  }).filter(Boolean).sort((a, b) => (a.done - b.done) || (a.sch.delta - b.sch.delta) || cmpKey(a.set.title, b.set.title));
+}
+function todayRow(set, kind, done, when) {
+  const cls = done ? "pill" : "pill primary";
+  const act = done ? "undo-today" : "done-today";
+  const label = done ? "취소" : "완료";
+  return '<article class="item' + (done ? " done" : "") + '">' +
+    '<div class="when">' + esc(when) + "</div>" +
+    '<div><h3><a class="title-link" href="' + esc(set.url) + '" target="_blank" rel="noopener noreferrer">' + esc(set.title) + "</a></h3>" +
+    '<p class="sub">' + num(set.terms) + "단어</p></div>" +
+    '<div class="row-actions"><button type="button" class="' + cls + '" data-act="' + act + '" data-kind="' + kind + '" data-id="' + esc(set.id) + '">' + label + "</button></div></article>";
+}
+function renderToday() {
+  const fresh = todaysNewChapter();
+  const due = dueReviewItems();
+  let freshHtml = '<div class="suggest"><h2>오늘의 새 챕터</h2><div class="agenda">';
   if (fresh.sunday) freshHtml += '<p class="empty">일요일은 복습만</p>';
   else if (!fresh.set) freshHtml += '<p class="empty">모든 세트를 시작했어요.</p>';
-  else freshHtml += '<div class="agenda">' + setRow(fresh.set) + '</div>';
-  freshHtml += "</div>";
-  $("panel").innerHTML =
-    '<div class="dateblock"><span class="big">' + Number(d) + '</span><div class="rest">' + weekdayName(today) + "요일<br>" + y + "년 " + Number(m) + "월</div></div>" +
-    freshHtml +
-    "<h2>오늘 복습 " + due.length + '</h2><div class="agenda">' +
-    (due.length ? due.map((x) => setRow(x.set)).join("") : '<p class="empty">오늘 복습할 세트가 없어요. 세트를 완료하면 다음 날 여기로 옵니다.</p>') +
-    '</div><h2>다가오는 2주</h2><div class="agenda">' +
-    (soon.length ? soon.map((x) => setRow(x.set)).join("") : '<p class="empty">2주 안에 돌아올 복습이 없어요.</p>') + "</div>";
+  else freshHtml += todayRow(fresh.set, "new", fresh.done, fresh.done ? "완료" : "새 챕터");
+  freshHtml += "</div></div>";
+  const open = due.filter((x) => !x.done).length;
+  $("panel").innerHTML = freshHtml +
+    "<h2>오늘 복습 " + open + '</h2><div class="agenda">' +
+    (due.length ? due.map((x) => todayRow(x.set, "review", x.done, x.done ? "완료" : dueLabel(x.sch.delta))).join("") : '<p class="empty">오늘 복습할 세트가 없어요.</p>') +
+    "</div>";
 }
 function chapterMap(folderId) {
   const list = catalog.filter((s) => s.folder === folderId);
@@ -647,14 +689,42 @@ function setCompletedDate(id, value) {
   const today = todayISO();
   if (value && value > today) { toast("오늘 이후 날짜는 넣을 수 없어요."); return; }
   const cur = progress[id] ? { ...progress[id], reviews: progress[id].reviews.slice() } : { completedAt: null, reviews: [], updatedAt: "" };
-  cur.completedAt = /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value : null;
+  const nextDate = /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value : null;
+  const old = cur.completedAt;
+  cur.completedAt = nextDate;
+  if (old && old !== nextDate) cur.reviews = cur.reviews.filter((d) => d !== old);
   commit(id, cur);
+}
+function markToday(id, kind) {
+  const today = todayISO();
+  const cur = progress[id] ? { ...progress[id], reviews: progress[id].reviews.slice() } : { completedAt: null, reviews: [], updatedAt: "" };
+  if (kind === "new") {
+    if (cur.completedAt && cur.completedAt !== today) return;
+    cur.completedAt = today;
+    cur.reviews = cur.reviews.filter((d) => d !== today);
+  } else {
+    if (!cur.completedAt) return;
+    if (!cur.reviews.includes(today)) cur.reviews = cur.reviews.concat(today).sort();
+  }
+  commit(id, cur);
+}
+function undoToday(id, kind) {
+  const today = todayISO();
+  const cur = progress[id];
+  if (!cur) return;
+  if (kind === "new") {
+    if (cur.completedAt !== today) return;
+    commit(id, { ...cur, completedAt: null, reviews: cur.reviews.filter((d) => d !== today) });
+  } else {
+    commit(id, { ...cur, reviews: cur.reviews.filter((d) => d !== today) });
+  }
 }
 function addReviewDate(id, date) {
   const today = todayISO();
   if (!date || date > today) { toast("오늘까지의 날짜만 넣을 수 있어요."); return; }
   const cur = progress[id];
   if (!cur || !cur.completedAt) { toast("먼저 최초 학습 날짜를 정해 주세요."); return; }
+  if (date <= cur.completedAt) { toast("최초 학습일 다음 날부터 복습으로 적어요."); return; }
   if (cur.reviews.includes(date)) { toast("이미 있는 날짜예요."); return; }
   commit(id, { ...cur, reviews: cur.reviews.concat(date).sort() });
   $("editor-new").value = "";
@@ -664,6 +734,7 @@ function replaceReviewDate(id, oldDate, newDate) {
   const cur = progress[id];
   if (!cur) return;
   if (!newDate || newDate > today) { toast("오늘까지의 날짜만 넣을 수 있어요."); fillEditor(); return; }
+  if (cur.completedAt && newDate <= cur.completedAt) { toast("최초 학습일 다음 날부터 복습으로 적어요."); fillEditor(); return; }
   if (newDate !== oldDate && cur.reviews.includes(newDate)) { toast("이미 있는 날짜예요."); fillEditor(); return; }
   const reviews = [...new Set(cur.reviews.map((d) => d === oldDate ? newDate : d))].sort();
   commit(id, { ...cur, reviews });
@@ -697,7 +768,9 @@ function onClick(e) {
   if (!btn) return;
   const act = btn.dataset.act;
   const id = btn.dataset.id;
-  if (act === "review") reviewToday(id);
+  if (act === "done-today") markToday(id, btn.dataset.kind);
+  else if (act === "undo-today") undoToday(id, btn.dataset.kind);
+  else if (act === "review") reviewToday(id);
   else if (act === "remove-review") removeReview(id, btn.dataset.date);
   else if (act === "edit") openEditor(id);
   else if (act === "close-map") { ui.mapFolder = ""; saveUi(); render(); }
@@ -806,8 +879,11 @@ function inAppName() {
   if (/Instagram|FBAN|FBAV|Line\//i.test(ua)) return "이 앱";
   return "";
 }
+function errorCode(err) {
+  return String((err && err.code) || "");
+}
 function friendlyError(err) {
-  const code = (err && err.code) || "";
+  const code = errorCode(err);
   const map = {
     "auth/unauthorized-domain": "이 주소에서는 로그인이 막혀 있어요. GitHub Pages 주소에서 다시 열어 주세요. 기록은 이 기기에 남아요.",
     "auth/popup-blocked": "로그인 팝업이 막혔어요. 브라우저에서 팝업을 허용해 주세요.",
@@ -819,6 +895,22 @@ function friendlyError(err) {
   if (map[code] != null) return map[code];
   if (/permission-denied/.test(code)) return map["permission-denied"];
   return "클라우드 연결에 실패했어요. 이 기기의 기록은 그대로예요.";
+}
+function cloudDetail(err, fallbackOp) {
+  const code = errorCode(err);
+  const op = (err && err.op) || fallbackOp || "";
+  if (!op && !code) return "";
+  return (op ? op + " · " : "") + (code || "unknown");
+}
+function reportCloudError(err, fallbackOp) {
+  const msg = friendlyError(err);
+  const detail = cloudDetail(err, fallbackOp);
+  if (!msg) return;
+  setSync(msg, true);
+  if (!flushErrorShown) {
+    flushErrorShown = true;
+    toast(msg, detail);
+  }
 }
 function isDenied(err) {
   const code = String((err && err.code) || "");
@@ -877,37 +969,25 @@ async function flushDirty() {
   const live = fbAuth && fbAuth.currentUser;
   if (!live || !fbDb) return;
   const uid = live.uid;
-  const ids = [...dirty];
+  if (!dirty.size) return;
   dirty.clear();
-  if (!ids.length) return;
   setSync("동기화하는 중…");
-  const write = async () => {
-    if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-    for (let i = 0; i < ids.length; i += 400) {
-      const batch = fbWriteBatch();
-      ids.slice(i, i + 400).forEach((id) => {
-        const ref = fbDoc(uid, id);
-        const rec = progress[id];
-        if (!rec) batch.delete(ref);
-        else batch.set(ref, { completedAt: rec.completedAt, reviews: rec.reviews, updatedAt: rec.updatedAt });
-      });
-      await batch.commit();
-    }
-  };
   try {
-    await withAuthRetry(uid, write);
+    await withAuthRetry(uid, () => writeCloud(uid));
     flushErrorShown = false;
     if (fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
       const name = fbAuth.currentUser.displayName;
       setSync((name || "계정") + "에 동기화돼요.");
     }
+    if (dirty.size) {
+      clearTimeout(flushTimer);
+      flushTimer = setTimeout(flushDirty, 350);
+    }
   } catch (err) {
-    ids.forEach((id) => dirty.add(id));
+    dirty.add("pending");
     console.warn(err);
     if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-    const msg = friendlyError(err);
-    if (msg) setSync(msg, true);
-    if (msg && !flushErrorShown) { flushErrorShown = true; toast(msg); }
+    reportCloudError(err, "쓰기");
     clearTimeout(flushTimer);
     flushTimer = setTimeout(() => {
       if (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === uid) flushDirty();
@@ -916,8 +996,9 @@ async function flushDirty() {
 }
 
 let fbDoc = null;
-let fbWriteBatch = null;
 let fbCollection = null;
+let fbGetDoc = null;
+let fbSetDoc = null;
 let fbGetDocs = null;
 let fbOnSnapshot = null;
 
@@ -951,109 +1032,183 @@ function stashIfOther(uid) {
   progress = loadProgress();
   tombstones = loadJson(LS_TOMB, {});
 }
+function progressRef(uid) {
+  return fbDoc(fbDb, "users", uid, "data", "quizletProgress");
+}
+function setsFromDoc(data) {
+  const remote = {};
+  const tombs = {};
+  const sets = data && data.sets && typeof data.sets === "object" ? data.sets : {};
+  const rawTombs = data && data.tombs && typeof data.tombs === "object" ? data.tombs : {};
+  Object.keys(sets).forEach((id) => {
+    if (!validId(id)) return;
+    const rec = normalizeRec(sets[id]);
+    if (rec) remote[id] = rec;
+  });
+  Object.keys(rawTombs).forEach((id) => {
+    if (validId(id) && typeof rawTombs[id] === "string") tombs[id] = rawTombs[id];
+  });
+  return { remote, tombs };
+}
+function cloudPayload() {
+  const sets = {};
+  Object.keys(progress).forEach((id) => {
+    const rec = progress[id];
+    if (!validId(id) || !rec) return;
+    sets[id] = { completedAt: rec.completedAt, reviews: rec.reviews.slice(), updatedAt: rec.updatedAt };
+  });
+  const tombs = {};
+  Object.keys(tombstones).forEach((id) => {
+    if (validId(id) && typeof tombstones[id] === "string" && tombstones[id]) tombs[id] = tombstones[id];
+  });
+  return { v: 1, sets: sets, tombs: tombs, updatedAt: new Date().toISOString() };
+}
+async function readLegacy(uid) {
+  try {
+    const snap = await fbGetDocs(fbCollection(fbDb, "users", uid, "quizletProgress"));
+    const remote = {};
+    snap.forEach((ds) => {
+      if (!validId(ds.id)) return;
+      const rec = normalizeRec(ds.data());
+      if (rec) remote[ds.id] = rec;
+    });
+    return remote;
+  } catch (err) {
+    if (isDenied(err)) return null;
+    err.op = "읽기";
+    throw err;
+  }
+}
+async function readCloud(uid) {
+  if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) {
+    const err = new Error("signed out");
+    err.code = "unauthenticated";
+    err.op = "읽기";
+    throw err;
+  }
+  let snap;
+  try {
+    snap = await fbGetDoc(progressRef(uid));
+  } catch (err) {
+    err.op = "읽기";
+    throw err;
+  }
+  const parsed = snap && snap.exists() ? setsFromDoc(snap.data()) : { remote: {}, tombs: {} };
+  const legacy = await readLegacy(uid);
+  if (legacy) {
+    Object.keys(legacy).forEach((id) => {
+      const old = legacy[id];
+      const cur = parsed.remote[id];
+      if (!cur || (old.updatedAt || "") > (cur.updatedAt || "")) parsed.remote[id] = old;
+    });
+  }
+  return parsed;
+}
+async function writeCloud(uid) {
+  if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) {
+    const err = new Error("signed out");
+    err.code = "unauthenticated";
+    err.op = "쓰기";
+    throw err;
+  }
+  const payload = cloudPayload();
+  if (JSON.stringify(payload).length > 900000) {
+    const err = new Error("too big");
+    err.code = "resource-exhausted";
+    err.op = "쓰기";
+    throw err;
+  }
+  try {
+    await fbSetDoc(progressRef(uid), payload);
+  } catch (err) {
+    err.op = "쓰기";
+    throw err;
+  }
+}
+function absorbTombs(remoteTombs) {
+  let changed = false;
+  Object.keys(remoteTombs || {}).forEach((id) => {
+    if (!tombstones[id] || remoteTombs[id] > tombstones[id]) {
+      tombstones[id] = remoteTombs[id];
+      changed = true;
+    }
+  });
+  return changed;
+}
 async function reconcile(uid) {
   stashIfOther(uid);
-  const owner = localStorage.getItem(LS_OWNER) || "";
-  const firstBlend = owner === "" || owner === "local";
   if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-  const snap = await withAuthRetry(uid, () => fbGetDocs(fbCollection(uid)));
-  if (!snap || !fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-  const remote = {};
-  snap.forEach((ds) => {
-    if (!validId(ds.id)) return;
-    const rec = normalizeRec(ds.data());
-    if (rec) remote[ds.id] = rec;
-  });
+  const cloud = await withAuthRetry(uid, () => readCloud(uid));
+  if (!cloud || !fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+  const remote = cloud.remote;
+  absorbTombs(cloud.tombs);
   const local = loadProgress();
   const ids = new Set([...Object.keys(local), ...Object.keys(remote), ...Object.keys(tombstones)]);
   const next = {};
-  const writes = [];
+  let needWrite = false;
   ids.forEach((id) => {
     const L = local[id] || null;
     const R = remote[id] || null;
     const tomb = tombstones[id] || "";
     if (tomb && (!R || (R.updatedAt || "") < tomb) && (!L || (L.updatedAt || "") <= tomb)) {
-      if (R) writes.push([id, null]);
+      if (R) needWrite = true;
       return;
     }
     if (tomb && R && (R.updatedAt || "") >= tomb) delete tombstones[id];
     let chosen = null;
-    if (firstBlend) chosen = unionRec(L, R);
-    else if (!L) chosen = R;
+    if (!L) chosen = R;
     else if (!R) chosen = L;
-    else chosen = (L.updatedAt || "") > (R.updatedAt || "") ? L : R;
+    else chosen = (L.updatedAt || "") >= (R.updatedAt || "") ? L : R;
     if (chosen) next[id] = chosen;
-    if (!sameContent(chosen, R) || (!chosen && R) || (chosen && !R)) {
-      if (!(chosen && R && sameContent(chosen, R) && (chosen.updatedAt || "") === (R.updatedAt || ""))) {
-        writes.push([id, chosen]);
-      }
-    }
+    if (!sameContent(chosen, R) || (!chosen && R) || (chosen && !R)) needWrite = true;
   });
+  const tombSig = (map) => Object.keys(map || {}).sort().map((id) => id + "=" + map[id]).join("|");
+  if (tombSig(cloud.tombs) !== tombSig(tombstones)) needWrite = true;
   progress = next;
   localStorage.setItem(LS_OWNER, uid);
   saveProgress();
   render();
-  if (writes.length) {
-    await withAuthRetry(uid, async () => {
-      if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-      for (let i = 0; i < writes.length; i += 400) {
-        const batch = fbWriteBatch();
-        writes.slice(i, i + 400).forEach(([id, rec]) => {
-          const ref = fbDoc(uid, id);
-          if (!rec) batch.delete(ref);
-          else batch.set(ref, { completedAt: rec.completedAt, reviews: rec.reviews, updatedAt: rec.updatedAt });
-        });
-        await batch.commit();
-      }
-    });
-  }
+  if (needWrite) await withAuthRetry(uid, () => writeCloud(uid));
 }
 let listenRetriedFor = "";
 let authGen = 0;
+function applyRemoteDoc(remote, remoteTombs) {
+  let changed = absorbTombs(remoteTombs);
+  const ids = new Set([...Object.keys(progress), ...Object.keys(remote)]);
+  ids.forEach((id) => {
+    const R = remote[id] || null;
+    const L = progress[id] || null;
+    const tomb = tombstones[id] || "";
+    if (tomb && (!R || (R.updatedAt || "") < tomb) && (!L || (L.updatedAt || "") <= tomb)) {
+      if (L) { delete progress[id]; changed = true; }
+      if (R) queuePush(id);
+      return;
+    }
+    if (L && (L.updatedAt || "") >= ((R && R.updatedAt) || "")) {
+      if (!R || !sameContent(L, R)) queuePush(id);
+      return;
+    }
+    if (R && (!L || (R.updatedAt || "") > (L.updatedAt || ""))) {
+      progress[id] = R;
+      if (tomb && (R.updatedAt || "") >= tomb) delete tombstones[id];
+      changed = true;
+    }
+  });
+  if (changed) { saveProgress(); render(); }
+}
 function subscribe(uid) {
   if (unsub) unsub();
-  seenRemote = {};
-  unsub = fbOnSnapshot(fbCollection(uid), (snap) => {
+  unsub = fbOnSnapshot(progressRef(uid), (snap) => {
     listenRetriedFor = "";
     if (syncBad && fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
       flushErrorShown = false;
       setSync((fbAuth.currentUser.displayName || "계정") + "에 동기화돼요.");
     }
-    let changed = false;
-    const present = new Set();
-    snap.forEach((ds) => {
-      if (!validId(ds.id)) return;
-      present.add(ds.id);
-      const rec = normalizeRec(ds.data());
-      const tomb = tombstones[ds.id] || "";
-      if (tomb && rec && (rec.updatedAt || "") < tomb) {
-        queuePush(ds.id);
-        return;
-      }
-      if (tomb && rec) delete tombstones[ds.id];
-      const local = progress[ds.id] || null;
-      if (rec && (!local || (rec.updatedAt || "") > (local.updatedAt || ""))) {
-        progress[ds.id] = rec;
-        changed = true;
-      }
-      seenRemote[ds.id] = (rec && rec.updatedAt) || "";
-    });
-    Object.keys(seenRemote).forEach((id) => {
-      if (present.has(id)) return;
-      const local = progress[id];
-      const seenAt = seenRemote[id] || "";
-      if (local && (local.updatedAt || "") <= seenAt) {
-        delete progress[id];
-        changed = true;
-      } else if (local) {
-        queuePush(id);
-      }
-      delete seenRemote[id];
-      if (!local) delete tombstones[id];
-    });
-    if (changed) { saveProgress(); render(); }
+    const parsed = snap.exists() ? setsFromDoc(snap.data()) : { remote: {}, tombs: {} };
+    applyRemoteDoc(parsed.remote, parsed.tombs);
   }, async (err) => {
     console.warn(err);
+    err.op = err.op || "읽기";
     if (isDenied(err) && listenRetriedFor !== uid && fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
       listenRetriedFor = uid;
       try {
@@ -1064,8 +1219,7 @@ function subscribe(uid) {
         }
       } catch (retryErr) { console.warn(retryErr); }
     }
-    const msg = friendlyError(err);
-    if (msg) setSync(msg, true);
+    reportCloudError(err, "읽기");
   });
 }
 async function enterSignedIn(user) {
@@ -1092,8 +1246,7 @@ async function enterSignedIn(user) {
   } catch (err) {
     if (gen !== authGen) return;
     console.warn(err);
-    const msg = friendlyError(err);
-    if (msg) { setSync(msg, true); toast(msg); }
+    reportCloudError(err, "읽기");
   }
 }
 function enterSignedOut() {
@@ -1121,7 +1274,7 @@ async function login() {
     await fbSignIn(fbAuth, provider);
   } catch (err) {
     const msg = friendlyError(err);
-    if (msg) toast(msg);
+    if (msg) toast(msg, errorCode(err));
   }
 }
 async function logout() {
@@ -1132,7 +1285,7 @@ async function logout() {
     if (fbAuth) await fbSignOut(fbAuth);
   } catch (err) {
     const msg = friendlyError(err);
-    if (msg) toast(msg);
+    if (msg) toast(msg, errorCode(err));
   }
 }
 
@@ -1166,11 +1319,12 @@ async function bootFirebase() {
       try { fbDb = fsMod.initializeFirestore(app, { localCache: fsMod.memoryLocalCache() }); }
       catch (e2) { fbDb = fsMod.getFirestore(app); }
     }
-    fbDoc = (uid, id) => fsMod.doc(fbDb, "users", uid, "quizletProgress", id);
-    fbCollection = (uid) => fsMod.collection(fbDb, "users", uid, "quizletProgress");
+    fbDoc = fsMod.doc;
+    fbCollection = fsMod.collection;
+    fbGetDoc = fsMod.getDoc;
+    fbSetDoc = fsMod.setDoc;
     fbGetDocs = fsMod.getDocs;
     fbOnSnapshot = fsMod.onSnapshot;
-    fbWriteBatch = () => fsMod.writeBatch(fbDb);
     fbReady = true;
     let signingIn = false;
     authMod.onAuthStateChanged(fbAuth, (user) => {
@@ -1237,6 +1391,25 @@ $("file").addEventListener("change", () => {
 });
 $("btn-login").addEventListener("click", login);
 $("btn-logout").addEventListener("click", logout);
+
+/* A completion pressed today used to leave that same date in the review list.
+   After the first-study date moved earlier, that lone "today" review still
+   made the Today tab treat the chapter as already reviewed. Drop those once. */
+(function repairLeftoverCompletionReviews() {
+  if (localStorage.getItem("quizlet-repair-sameday") === "1") return;
+  const today = todayISO();
+  let changed = false;
+  Object.keys(progress).forEach((id) => {
+    const rec = progress[id];
+    if (!rec || !rec.completedAt || rec.completedAt >= today) return;
+    if (rec.reviews.length === 1 && rec.reviews[0] === today) {
+      progress[id] = { ...rec, reviews: [], updatedAt: new Date().toISOString() };
+      changed = true;
+    }
+  });
+  localStorage.setItem("quizlet-repair-sameday", "1");
+  if (changed) saveProgress();
+})();
 
 render();
 bootFirebase();
