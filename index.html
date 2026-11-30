@@ -20,6 +20,7 @@
   .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
   aside { background: var(--side); color: #e7f4f2; padding: 28px 18px; display: flex; flex-direction: column; gap: 8px; }
   aside h1 { margin: 0 0 18px; font-size: 34px; font-weight: 400; }
+  .brand { border: 0; background: none; color: inherit; font: inherit; font-size: 34px; padding: 0; text-align: left; }
   aside nav { display: flex; flex-direction: column; gap: 4px; }
   aside nav button { text-align: left; border: 0; background: transparent; color: #c5ddd9; font-size: 18px; padding: 10px 12px; border-radius: 10px; min-height: 44px; }
   aside nav button.on { background: #1f5c58; color: #fff; }
@@ -64,6 +65,27 @@
   .sq.due { background: #0e4f4c; border-color: #0e4f4c; color: #fff; }
   .map-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
   .suggest { margin: 0 0 8px; }
+  .daybar { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; flex-wrap: wrap; }
+  .date-label { font-size: 28px; line-height: 1.2; }
+  .iconbtn { width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .iconbtn.on { border-color: var(--accent); color: var(--accent); }
+  .today-jump { border: 0; background: none; color: var(--accent); font-size: 16px; min-height: 36px; padding: 0 4px; }
+  .cal { margin: 8px 0 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .cal-head strong { font-weight: 400; font-size: 20px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal-dow { text-align: center; color: var(--muted); font-size: 13px; padding-bottom: 4px; }
+  .cal-day { min-height: 78px; min-width: 0; width: 100%; border: 0; border-radius: 10px; background: transparent; text-align: left; padding: 4px; display: flex; flex-direction: column; align-items: stretch; }
+  .cal-day:hover { background: #eef6f5; }
+  .cal-day.on { background: #e5f3f2; }
+  .cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+  .cal-day.pad { opacity: .55; }
+  .cal-day .n { font-size: 14px; line-height: 1.2; }
+  .cal-day.today .n { color: var(--accent); }
+  .mini { display: block; max-width: 100%; margin-top: 2px; padding: 0 3px; border-radius: 4px; font-size: 11px; line-height: 1.35; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mini.done { background: var(--accent); color: #fff; }
+  .mini.plan { border: 1px solid var(--accent); color: var(--accent); }
+  .mini.miss { border: 1px solid #b7ccc9; color: var(--muted); }
   .title-btn { border: 0; background: none; padding: 0; font-size: 18px; text-align: left; color: inherit; }
   .editor { position: fixed; inset: 0; background: rgba(20, 62, 60, .35); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; }
   .editor-card { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 18px; width: min(440px, 100%); max-height: min(84vh, 680px); overflow: auto; }
@@ -105,12 +127,16 @@
     .row-actions { grid-column: 2; }
     .tiles { grid-template-columns: 1fr; }
     .sq { width: 28px; height: 28px; }
+    .date-label { font-size: 22px; }
+    .cal { padding: 8px; }
+    .cal-day { min-height: 64px; padding: 2px; }
+    .mini { font-size: 10px; }
   }
 </style>
 </head>
 <body>
 <aside>
-  <h1>어휘</h1>
+  <h1><button type="button" class="brand" id="brand">어휘</button></h1>
   <nav aria-label="화면">
     <button type="button" data-tab="today">오늘</button>
     <button type="button" data-tab="progress">진도</button>
@@ -183,6 +209,7 @@ const LS_CATALOG = "quizlet-catalog";
 const LS_CATALOG_REV = "quizlet-catalog-rev";
 const CATALOG_REV = "115";
 const LS_TOMB = "quizlet-tombstones";
+const LS_LEGACY = "quizlet-legacy-migration";
 
 const EMBEDDED = JSON.parse(document.getElementById("catalog").textContent);
 let catalog = loadCatalog();
@@ -379,7 +406,10 @@ function loadUi() {
     q: typeof raw.q === "string" ? raw.q : "",
     folder: folder,
     tab: tabs.includes(raw.tab) ? raw.tab : "today",
-    mapFolder: FOLDER_ORDER.includes(raw.mapFolder) ? raw.mapFolder : ""
+    mapFolder: FOLDER_ORDER.includes(raw.mapFolder) ? raw.mapFolder : "",
+    viewDate: /^\d{4}-\d{2}-\d{2}$/.test(raw.viewDate || "") ? raw.viewDate : "",
+    calOpen: !!raw.calOpen,
+    calMonth: /^\d{4}-\d{2}$/.test(raw.calMonth || "") ? raw.calMonth : ""
   };
 }
 function saveUi() {
@@ -514,45 +544,205 @@ function setRow(set) {
 function weekdayName(iso) {
   return ["일", "월", "화", "수", "목", "금", "토"][new Date(parseUTC(iso)).getUTCDay()];
 }
-function reviewsExceptToday(rec) {
-  const today = todayISO();
-  return rec && rec.reviews ? rec.reviews.filter((d) => d !== today) : [];
+function weekdayOf(iso) {
+  return new Date(parseUTC(iso)).getUTCDay();
 }
-function dueReviewItems() {
-  const today = todayISO();
-  const fresh = todaysNewChapter();
-  const skip = fresh.set ? fresh.set.id : "";
-  return catalog.map((set) => {
-    const rec = progress[set.id];
-    if (!rec || !rec.completedAt || set.id === skip) return null;
-    const sch = scheduleOf({ completedAt: rec.completedAt, reviews: reviewsExceptToday(rec), updatedAt: rec.updatedAt });
-    if (!sch || sch.finished || sch.delta > 0) return null;
-    return { set: set, sch: sch, done: rec.reviews.includes(today) };
-  }).filter(Boolean).sort((a, b) => (a.done - b.done) || (a.sch.delta - b.sch.delta) || cmpKey(a.set.title, b.set.title));
+function viewedDate() {
+  return ui.viewDate && /^\d{4}-\d{2}-\d{2}$/.test(ui.viewDate) ? ui.viewDate : todayISO();
 }
-function todayRow(set, kind, done, when) {
+function completionDate(set) {
+  const rec = progress[set.id];
+  return rec && rec.completedAt ? rec.completedAt : null;
+}
+function shortName(set) {
+  const folder = String(set.folder || "").replace(/_CH$/, "");
+  const n = (String(set.title).match(/(\d+)\s*$/) || ["", ""])[1];
+  return folder + (n ? "-" + String(Number(n)) : "");
+}
+function nextStudyDay(iso) {
+  let d = iso;
+  let guard = 0;
+  while (weekdayOf(d) === 0 && guard < 8) { d = addDays(d, 1); guard++; }
+  return d;
+}
+function addMonths(ym, n) {
+  const [y, m] = ym.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + n, 1));
+  return dt.getUTCFullYear() + "-" + String(dt.getUTCMonth() + 1).padStart(2, "0");
+}
+function monthCells(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const first = isoFromParts(y, m, 1);
+  const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells = [];
+  for (let i = 0; i < weekdayOf(first); i++) cells.push(addDays(first, i - weekdayOf(first)));
+  for (let d = 1; d <= count; d++) cells.push(isoFromParts(y, m, d));
+  while (cells.length % 7) cells.push(addDays(cells[cells.length - 1], 1));
+  return cells;
+}
+function newChapterSchedule(through) {
+  const today = todayISO();
+  const end = through && through > today ? through : today;
+  let furthest = -1;
+  catalog.forEach((set, i) => { if (completionDate(set)) furthest = i; });
+  const map = {};
+  let idx = furthest + 1;
+  if (idx >= catalog.length) return map;
+  const didToday = catalog.some((set) => completionDate(set) === today);
+  let date = weekdayOf(today) === 0 || didToday ? nextStudyDay(addDays(today, 1)) : today;
+  let guard = 0;
+  while (idx < catalog.length && guard < 900) {
+    if (weekdayOf(date) !== 0) {
+      map[date] = catalog[idx];
+      idx++;
+    }
+    if (date >= end) break;
+    date = addDays(date, 1);
+    guard++;
+  }
+  return map;
+}
+function projectedCompletion(set, proj) {
+  const actual = completionDate(set);
+  if (actual) return actual;
+  const days = Object.keys(proj);
+  for (let i = 0; i < days.length; i++) {
+    if (proj[days[i]].id === set.id) return days[i];
+  }
+  return null;
+}
+function dayPlan(view, proj) {
+  const today = todayISO();
+  const sunday = weekdayOf(view) === 0;
+  const fresh = [];
+  const reviews = [];
+  if (view > today) {
+    if (proj[view]) fresh.push({ set: proj[view], done: false, planned: true, missed: false });
+    catalog.forEach((set) => {
+      const start = projectedCompletion(set, proj);
+      if (!start || start >= view) return;
+      const rec = progress[set.id];
+      const logged = rec && rec.reviews ? rec.reviews.length : 0;
+      for (let i = 0; i < INTERVALS.length; i++) {
+        if (logged > i) continue;
+        if (addDays(start, INTERVALS[i]) !== view) continue;
+        reviews.push({ set: set, done: false, planned: true, missed: false, when: INTERVALS[i] + "일 차" });
+        break;
+      }
+    });
+  } else {
+    catalog.forEach((set) => {
+      if (completionDate(set) === view) fresh.push({ set: set, done: true, planned: false, missed: false });
+    });
+    if (!sunday && !fresh.length) {
+      let furthest = -1;
+      catalog.forEach((set, i) => {
+        const doneOn = completionDate(set);
+        if (doneOn && doneOn < view) furthest = i;
+      });
+      const next = catalog[furthest + 1];
+      if (next && completionDate(next) !== view) {
+        fresh.push({ set: next, done: false, planned: false, missed: view < today });
+      }
+    }
+    catalog.forEach((set) => {
+      const start = completionDate(set);
+      if (!start || start >= view) return;
+      const rec = progress[set.id];
+      const all = rec && rec.reviews ? rec.reviews : [];
+      const before = all.filter((d) => d < view).length;
+      if (all.includes(view)) {
+        reviews.push({ set: set, done: true, planned: false, missed: false, when: "완료" });
+        return;
+      }
+      if (before >= INTERVALS.length) return;
+      const due = addDays(start, INTERVALS[before]);
+      if (due > view) return;
+      const delta = diffDays(view, due);
+      reviews.push({
+        set: set,
+        done: false,
+        planned: false,
+        missed: view < today,
+        when: view === today ? dueLabel(delta) : "밀림"
+      });
+    });
+  }
+  reviews.sort((a, b) => (a.done - b.done) || cmpKey(a.set.title, b.set.title));
+  return { sunday: sunday, fresh: fresh, reviews: reviews };
+}
+function todayRow(set, kind, done, when, interactive) {
   const cls = done ? "pill" : "pill primary";
   const act = done ? "undo-today" : "done-today";
   const label = done ? "취소" : "완료";
+  const actions = interactive
+    ? '<div class="row-actions"><button type="button" class="' + cls + '" data-act="' + act + '" data-kind="' + kind + '" data-id="' + esc(set.id) + '">' + label + "</button></div>"
+    : '<div class="row-actions"></div>';
   return '<article class="item' + (done ? " done" : "") + '">' +
     '<div class="when">' + esc(when) + "</div>" +
     '<div><h3><a class="title-link" href="' + esc(set.url) + '" target="_blank" rel="noopener noreferrer">' + esc(set.title) + "</a></h3>" +
-    '<p class="sub">' + num(set.terms) + "단어</p></div>" +
-    '<div class="row-actions"><button type="button" class="' + cls + '" data-act="' + act + '" data-kind="' + kind + '" data-id="' + esc(set.id) + '">' + label + "</button></div></article>";
+    '<p class="sub">' + num(set.terms) + "단어</p></div>" + actions + "</article>";
+}
+function calendarIcon() {
+  return '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3.5v4M16 3.5v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+}
+function dayChips(plan) {
+  const chips = [];
+  plan.fresh.forEach((item) => {
+    const cls = item.done ? "done" : item.missed ? "miss" : "plan";
+    chips.push('<span class="mini ' + cls + '">' + esc(shortName(item.set) + " 새") + "</span>");
+  });
+  const doneN = plan.reviews.filter((item) => item.done).length;
+  const planN = plan.reviews.filter((item) => item.planned || (!item.done && !item.missed)).length;
+  const missN = plan.reviews.filter((item) => item.missed).length;
+  if (doneN) chips.push('<span class="mini done">복습 ' + doneN + "</span>");
+  if (planN) chips.push('<span class="mini plan">복습 ' + planN + "</span>");
+  if (missN) chips.push('<span class="mini miss">밀림 ' + missN + "</span>");
+  return chips.slice(0, 3).join("");
+}
+function renderCalendar(view, proj) {
+  const month = ui.calMonth && /^\d{4}-\d{2}$/.test(ui.calMonth) ? ui.calMonth : view.slice(0, 7);
+  ui.calMonth = month;
+  const [y, m] = month.split("-");
+  const today = todayISO();
+  const cells = monthCells(month);
+  const heads = ["일", "월", "화", "수", "목", "금", "토"].map((name) => '<div class="cal-dow">' + name + "</div>").join("");
+  const days = cells.map((iso) => {
+    const inMonth = iso.slice(0, 7) === month;
+    const plan = dayPlan(iso, proj);
+    const cls = "cal-day" + (inMonth ? "" : " pad") + (iso === today ? " today" : "") + (iso === view ? " on" : "");
+    return '<button type="button" class="' + cls + '" data-act="pick-day" data-date="' + iso + '"><span class="n">' + Number(iso.slice(8)) + "</span>" + dayChips(plan) + "</button>";
+  }).join("");
+  return '<section class="cal"><div class="cal-head"><button type="button" class="iconbtn" data-act="cal-month" data-delta="-1" aria-label="이전 달">‹</button><strong>' + Number(y) + "년 " + Number(m) + '월</strong><button type="button" class="iconbtn" data-act="cal-month" data-delta="1" aria-label="다음 달">›</button></div><div class="cal-grid">' + heads + days + "</div></section>";
 }
 function renderToday() {
-  const fresh = todaysNewChapter();
-  const due = dueReviewItems();
-  let freshHtml = '<div class="suggest"><h2>오늘의 새 챕터</h2><div class="agenda">';
-  if (fresh.sunday) freshHtml += '<p class="empty">일요일은 복습만</p>';
-  else if (!fresh.set) freshHtml += '<p class="empty">모든 세트를 시작했어요.</p>';
-  else freshHtml += todayRow(fresh.set, "new", fresh.done, fresh.done ? "완료" : "새 챕터");
+  const today = todayISO();
+  const view = viewedDate();
+  const rel = view === today ? "today" : view < today ? "past" : "future";
+  const through = ui.calOpen ? monthCells(ui.calMonth || view.slice(0, 7)).slice(-1)[0] : view;
+  const proj = newChapterSchedule(through > view ? through : view);
+  const plan = dayPlan(view, proj);
+  const interactive = rel === "today";
+  const [y, m, d] = view.split("-");
+  let bar = '<div class="daybar"><button type="button" class="iconbtn" data-act="shift-day" data-delta="-1" aria-label="이전 날">‹</button>';
+  bar += '<div class="date-label">' + Number(m) + "월 " + Number(d) + "일 (" + weekdayName(view) + ")</div>";
+  bar += '<button type="button" class="iconbtn" data-act="shift-day" data-delta="1" aria-label="다음 날">›</button>';
+  bar += '<button type="button" class="iconbtn' + (ui.calOpen ? " on" : "") + '" data-act="toggle-cal" aria-label="달력">' + calendarIcon() + "</button>";
+  if (rel !== "today") bar += '<button type="button" class="today-jump" data-act="view-today">오늘</button>';
+  bar += "</div>";
+  const newTitle = rel === "today" ? "오늘의 새 챕터" : rel === "past" ? "이 날의 새 챕터" : "예정된 새 챕터";
+  const open = plan.reviews.filter((item) => !item.done).length;
+  const revTitle = rel === "today" ? "오늘 복습 " + open : rel === "past" ? "이 날의 복습" : "예정된 복습";
+  let freshHtml = '<div class="suggest"><h2>' + newTitle + '</h2><div class="agenda">';
+  if (plan.sunday && !plan.fresh.length) freshHtml += '<p class="empty">일요일은 복습만</p>';
+  else if (!plan.fresh.length) freshHtml += '<p class="empty">' + (rel === "future" ? "예정된 새 챕터가 없어요." : rel === "past" ? "이 날 시작한 챕터가 없어요." : "모든 세트를 시작했어요.") + "</p>";
+  else freshHtml += plan.fresh.map((item) => todayRow(item.set, "new", item.done, item.done ? "완료" : item.planned ? "예정" : item.missed ? "밀림" : "새 챕터", interactive)).join("");
   freshHtml += "</div></div>";
-  const open = due.filter((x) => !x.done).length;
-  $("panel").innerHTML = freshHtml +
-    "<h2>오늘 복습 " + open + '</h2><div class="agenda">' +
-    (due.length ? due.map((x) => todayRow(x.set, "review", x.done, x.done ? "완료" : dueLabel(x.sch.delta))).join("") : '<p class="empty">오늘 복습할 세트가 없어요.</p>') +
+  const revEmpty = rel === "future" ? "예정된 복습이 없어요." : rel === "today" ? "오늘 복습할 세트가 없어요." : "이 날 복습이 없어요.";
+  const revHtml = "<h2>" + revTitle + '</h2><div class="agenda">' +
+    (plan.reviews.length ? plan.reviews.map((item) => todayRow(item.set, "review", item.done, item.when, interactive)).join("") : '<p class="empty">' + revEmpty + "</p>") +
     "</div>";
+  $("panel").innerHTML = bar + (ui.calOpen ? renderCalendar(view, proj) : "") + freshHtml + revHtml;
 }
 function chapterMap(folderId) {
   const list = catalog.filter((s) => s.folder === folderId);
@@ -770,7 +960,32 @@ function onClick(e) {
   const id = btn.dataset.id;
   if (act === "done-today") markToday(id, btn.dataset.kind);
   else if (act === "undo-today") undoToday(id, btn.dataset.kind);
-  else if (act === "review") reviewToday(id);
+  else if (act === "shift-day") {
+    ui.viewDate = addDays(viewedDate(), Number(btn.dataset.delta) || 0);
+    saveUi();
+    render();
+  } else if (act === "view-today") {
+    ui.viewDate = todayISO();
+    ui.tab = "today";
+    saveUi();
+    render();
+  } else if (act === "toggle-cal") {
+    ui.calOpen = !ui.calOpen;
+    if (ui.calOpen) ui.calMonth = viewedDate().slice(0, 7);
+    saveUi();
+    render();
+  } else if (act === "cal-month") {
+    ui.calMonth = addMonths(ui.calMonth || viewedDate().slice(0, 7), Number(btn.dataset.delta) || 0);
+    ui.calOpen = true;
+    saveUi();
+    render();
+  } else if (act === "pick-day") {
+    ui.viewDate = btn.dataset.date;
+    ui.tab = "today";
+    ui.calOpen = false;
+    saveUi();
+    render();
+  } else if (act === "review") reviewToday(id);
   else if (act === "remove-review") removeReview(id, btn.dataset.date);
   else if (act === "edit") openEditor(id);
   else if (act === "close-map") { ui.mapFolder = ""; saveUi(); render(); }
@@ -914,7 +1129,8 @@ function reportCloudError(err, fallbackOp) {
 }
 function isDenied(err) {
   const code = String((err && err.code) || "");
-  return code === "permission-denied" || code === "unauthenticated" || code.indexOf("permission-denied") !== -1;
+  const msg = String((err && err.message) || "");
+  return code === "permission-denied" || code === "unauthenticated" || code.indexOf("permission-denied") !== -1 || /insufficient permissions/i.test(msg);
 }
 async function waitForAuth(user) {
   if (!fbAuth || !user) {
@@ -930,7 +1146,7 @@ async function waitForAuth(user) {
     throw err;
   }
   await live.getIdToken(true);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise((resolve) => setTimeout(resolve, 100));
   if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) {
     const err = new Error("signed out");
     err.code = "unauthenticated";
@@ -953,7 +1169,7 @@ async function withAuthRetry(uid, fn) {
     const again = fbAuth.currentUser;
     if (!again || again.uid !== uid) throw err;
     await again.getIdToken(true);
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 400));
     return await fn();
   }
 }
@@ -987,7 +1203,7 @@ async function flushDirty() {
     dirty.add("pending");
     console.warn(err);
     if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-    reportCloudError(err, "쓰기");
+    reportCloudError(err, "기록 문서 쓰기");
     clearTimeout(flushTimer);
     flushTimer = setTimeout(() => {
       if (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === uid) flushDirty();
@@ -1063,7 +1279,20 @@ function cloudPayload() {
   });
   return { v: 1, sets: sets, tombs: tombs, updatedAt: new Date().toISOString() };
 }
+function requireSignedUser(uid, op) {
+  const live = fbAuth && fbAuth.currentUser;
+  if (!live || live.uid !== uid) {
+    const err = new Error("signed out");
+    err.code = "unauthenticated";
+    err.op = op;
+    throw err;
+  }
+  return live;
+}
 async function readLegacy(uid) {
+  const state = localStorage.getItem(LS_LEGACY);
+  if (state === "done" || state === "skipped") return null;
+  if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return null;
   try {
     const snap = await fbGetDocs(fbCollection(fbDb, "users", uid, "quizletProgress"));
     const remote = {};
@@ -1072,56 +1301,45 @@ async function readLegacy(uid) {
       const rec = normalizeRec(ds.data());
       if (rec) remote[ds.id] = rec;
     });
+    localStorage.setItem(LS_LEGACY, "done");
     return remote;
   } catch (err) {
-    if (isDenied(err)) return null;
-    err.op = "읽기";
-    throw err;
+    console.warn("이전 폴더 읽기", err);
+    if (isDenied(err)) localStorage.setItem(LS_LEGACY, "skipped");
+    return null;
   }
 }
-async function readCloud(uid) {
-  if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) {
-    const err = new Error("signed out");
-    err.code = "unauthenticated";
-    err.op = "읽기";
-    throw err;
-  }
-  let snap;
+function mergeLegacy(cloud, legacy) {
+  if (!legacy) return;
+  Object.keys(legacy).forEach((id) => {
+    const old = legacy[id];
+    const cur = cloud.remote[id];
+    if (!cur || (old.updatedAt || "") > (cur.updatedAt || "")) cloud.remote[id] = old;
+  });
+}
+async function readMainDoc(uid) {
+  requireSignedUser(uid, "기록 문서 읽기");
   try {
-    snap = await fbGetDoc(progressRef(uid));
+    const snap = await fbGetDoc(progressRef(uid));
+    return snap && snap.exists() ? setsFromDoc(snap.data()) : { remote: {}, tombs: {} };
   } catch (err) {
-    err.op = "읽기";
+    err.op = "기록 문서 읽기";
     throw err;
   }
-  const parsed = snap && snap.exists() ? setsFromDoc(snap.data()) : { remote: {}, tombs: {} };
-  const legacy = await readLegacy(uid);
-  if (legacy) {
-    Object.keys(legacy).forEach((id) => {
-      const old = legacy[id];
-      const cur = parsed.remote[id];
-      if (!cur || (old.updatedAt || "") > (cur.updatedAt || "")) parsed.remote[id] = old;
-    });
-  }
-  return parsed;
 }
 async function writeCloud(uid) {
-  if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) {
-    const err = new Error("signed out");
-    err.code = "unauthenticated";
-    err.op = "쓰기";
-    throw err;
-  }
+  requireSignedUser(uid, "기록 문서 쓰기");
   const payload = cloudPayload();
   if (JSON.stringify(payload).length > 900000) {
     const err = new Error("too big");
     err.code = "resource-exhausted";
-    err.op = "쓰기";
+    err.op = "기록 문서 쓰기";
     throw err;
   }
   try {
     await fbSetDoc(progressRef(uid), payload);
   } catch (err) {
-    err.op = "쓰기";
+    err.op = "기록 문서 쓰기";
     throw err;
   }
 }
@@ -1138,8 +1356,9 @@ function absorbTombs(remoteTombs) {
 async function reconcile(uid) {
   stashIfOther(uid);
   if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-  const cloud = await withAuthRetry(uid, () => readCloud(uid));
+  const cloud = await withAuthRetry(uid, () => readMainDoc(uid));
   if (!cloud || !fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+  mergeLegacy(cloud, await readLegacy(uid));
   const remote = cloud.remote;
   absorbTombs(cloud.tombs);
   const local = loadProgress();
@@ -1196,9 +1415,13 @@ function applyRemoteDoc(remote, remoteTombs) {
   });
   if (changed) { saveProgress(); render(); }
 }
+let listenGen = 0;
 function subscribe(uid) {
-  if (unsub) unsub();
+  if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+  if (unsub) { unsub(); unsub = null; }
+  const gen = ++listenGen;
   unsub = fbOnSnapshot(progressRef(uid), (snap) => {
+    if (gen !== listenGen) return;
     listenRetriedFor = "";
     if (syncBad && fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
       flushErrorShown = false;
@@ -1207,19 +1430,23 @@ function subscribe(uid) {
     const parsed = snap.exists() ? setsFromDoc(snap.data()) : { remote: {}, tombs: {} };
     applyRemoteDoc(parsed.remote, parsed.tombs);
   }, async (err) => {
-    console.warn(err);
-    err.op = err.op || "읽기";
+    if (gen !== listenGen) return;
+    console.warn("기록 문서 구독", err);
+    err.op = "기록 문서 구독";
     if (isDenied(err) && listenRetriedFor !== uid && fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
       listenRetriedFor = uid;
       try {
         await waitForAuth(fbAuth.currentUser);
+        if (gen !== listenGen) return;
         if (fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
           subscribe(uid);
           return;
         }
       } catch (retryErr) { console.warn(retryErr); }
     }
-    reportCloudError(err, "읽기");
+    if (gen !== listenGen) return;
+    if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+    reportCloudError(err, "기록 문서 구독");
   });
 }
 async function enterSignedIn(user) {
@@ -1240,13 +1467,13 @@ async function enterSignedIn(user) {
     if (gen !== authGen) return;
     if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) return;
     listenRetriedFor = "";
-    subscribe(user.uid);
     flushErrorShown = false;
+    subscribe(user.uid);
     setSync((user.displayName || "계정") + "에 동기화돼요.");
   } catch (err) {
     if (gen !== authGen) return;
     console.warn(err);
-    reportCloudError(err, "읽기");
+    reportCloudError(err, "기록 문서 읽기");
   }
 }
 function enterSignedOut() {
@@ -1350,6 +1577,14 @@ $("editor-close").addEventListener("click", closeEditor);
 $("editor").addEventListener("click", (e) => { if (e.target === $("editor")) closeEditor(); });
 $("editor-add").addEventListener("click", () => { if (editorId) addReviewDate(editorId, $("editor-new").value); });
 document.body.addEventListener("click", (e) => {
+  if (e.target.closest("#brand")) {
+    ui.tab = "today";
+    ui.viewDate = todayISO();
+    ui.calOpen = false;
+    saveUi();
+    render();
+    return;
+  }
   const tab = e.target.closest("[data-tab]");
   if (tab) {
     ui.tab = tab.dataset.tab;
