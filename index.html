@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>어휘</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%232b2b2b'/%3E%3Cpath d='M8 23V9h3.1l4.9 8.2L20.9 9H24v14h-2.5v-8.6L17 22h-2l-4.5-7.6V23H8z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&amp;display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#e7eef0; --ink:#16302e; --muted:#5d7370; --accent:#1c7c76; --side:#143e3c; --paper:#f7fbfb; --line:#d5e2e1; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Do Hyeon", sans-serif; font-weight: 400; display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  button, input { font-family: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+  aside { background: var(--side); color: #e7f4f2; padding: 28px 18px; display: flex; flex-direction: column; gap: 8px; }
+  aside h1 { margin: 0 0 18px; font-size: 34px; font-weight: 400; }
+  aside nav { display: flex; flex-direction: column; gap: 4px; }
+  aside nav button { text-align: left; border: 0; background: transparent; color: #c5ddd9; font-size: 18px; padding: 10px 12px; border-radius: 10px; min-height: 44px; }
+  aside nav button.on { background: #1f5c58; color: #fff; }
+  .side-auth { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+  #btn-login, #btn-logout { border: 1px solid #8fccc6; background: transparent; color: #e7f4f2; border-radius: 999px; padding: 8px 12px; font-size: 15px; }
+  #btn-login:hover, #btn-logout:hover { background: #1f5c58; }
+  .user { display: flex; align-items: center; gap: 8px; }
+  .user img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; background: #1f5c58; }
+  .user span { font-size: 14px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .main { padding: 28px 32px 40px; min-width: 0; }
+  .sync { margin: 0 0 12px; color: var(--muted); font-size: 14px; min-height: 1.2em; }
+  .sync.bad { color: #8d341f; }
+  .dateblock { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
+  .dateblock .big { font-size: 72px; line-height: .9; color: var(--accent); }
+  .dateblock .rest { font-size: 20px; color: var(--muted); }
+  h2 { font-weight: 400; font-size: 20px; margin: 18px 0 8px; }
+  .agenda { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; }
+  .item { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: 0; }
+  .when { color: var(--accent); font-size: 16px; }
+  .item h3 { margin: 0; font-size: 18px; font-weight: 400; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .row-actions, .block-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .tick { display: inline-flex; align-items: center; margin-right: 6px; }
+  .tick input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+  .pill, a.pill { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 12px; text-decoration: none; font-size: 15px; min-height: 36px; display: inline-flex; align-items: center; }
+  .pill.primary, button.pill[data-act="review"], button.pill[data-act="export"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .chip { font-size: 14px; color: var(--muted); display: inline-flex; align-items: center; }
+  .chip button { border: 0; background: none; color: var(--accent); font-size: 16px; min-width: 28px; min-height: 28px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .tile { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
+  .tile .hint { color: var(--muted); font-size: 14px; }
+  .tile h3 { margin: 4px 0; font-size: 22px; font-weight: 400; }
+  .big { margin: 0; font-size: 40px; line-height: 1; }
+  .big em { font-style: normal; color: var(--muted); font-size: 20px; }
+  .meter { height: 8px; background: #d7e4e3; border-radius: 99px; margin: 12px 0 8px; overflow: hidden; }
+  .meter span { display: block; height: 100%; background: var(--accent); }
+  .words { margin: 0; color: var(--muted); font-size: 14px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .seg button { border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 8px 14px; min-height: 40px; font-size: 16px; }
+  .seg button.on { background: var(--side); color: #fff; border-color: var(--side); }
+  .search { width: min(480px, 100%); border: 0; border-bottom: 1px solid var(--line); background: transparent; font-size: 18px; padding: 8px 2px; margin: 4px 0 12px; outline: none; }
+  .empty, .prose { color: var(--muted); font-size: 16px; line-height: 1.55; }
+  .empty { margin: 0; padding: 16px; }
+  .textbtn { border: 0; background: none; color: var(--muted); font-size: 15px; padding: 8px 0; min-height: 40px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--side); color: #fff; border-radius: 12px; padding: 8px 14px; max-width: min(420px, calc(100% - 32px)); opacity: 0; pointer-events: none; transition: .2s; z-index: 40; text-align: center; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 800px) {
+    body { display: block; padding-bottom: 84px; }
+    aside { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; flex-direction: row; align-items: center; gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+    aside h1 { display: none; }
+    aside nav { flex-direction: row; flex: 1; }
+    aside nav button { text-align: center; padding: 8px 4px; font-size: 16px; flex: 1; }
+    .side-auth { margin-top: 0; }
+    .user span { display: none; }
+    #btn-login, #btn-logout { padding: 6px 10px; }
+    .main { padding: 16px; }
+    .dateblock .big { font-size: 56px; }
+    .item { grid-template-columns: 72px 1fr; }
+    .row-actions { grid-column: 2; }
+    .tiles { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <h1>어휘</h1>
+  <nav aria-label="화면">
+    <button type="button" data-tab="today">오늘</button>
+    <button type="button" data-tab="progress">진도</button>
+    <button type="button" data-tab="sets">세트</button>
+    <button type="button" data-tab="record">기록</button>
+  </nav>
+  <div class="side-auth">
+    <button type="button" id="btn-login" hidden>Google로 로그인</button>
+    <div class="user" id="user" hidden>
+      <img id="avatar" alt="" width="22" height="22">
+      <span id="who"></span>
+      <button type="button" id="btn-logout">로그아웃</button>
+    </div>
+  </div>
+</aside>
+<div class="main">
+<p class="sync" id="sync">이 브라우저에 저장해요.</p>
+<main id="panel"></main>
+</div>
+<input id="file" type="file" accept="application/json,.json" hidden>
+<div class="toast" id="toast" role="status"></div>
+
+<script id="catalog" type="application/json">[{"id":"510838845","folder":"V101_CH","terms":99,"title":"2020_V101_Chapter 01","url":"https://quizlet.com/kr/510838845/2020_v101_chapter-01-flash-cards"},{"id":"510839084","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 02","url":"https://quizlet.com/kr/510839084/2020_v101_chapter-02-flash-cards"},{"id":"510839234","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 03","url":"https://quizlet.com/kr/510839234/2020_v101_chapter-03-flash-cards"},{"id":"510839308","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 04","url":"https://quizlet.com/kr/510839308/2020_v101_chapter-04-flash-cards"},{"id":"510841199","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 05","url":"https://quizlet.com/kr/510841199/2020_v101_chapter-05-flash-cards"},{"id":"510841353","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 06","url":"https://quizlet.com/kr/510841353/2020_v101_chapter-06-flash-cards"},{"id":"510841427","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 07","url":"https://quizlet.com/kr/510841427/2020_v101_chapter-07-flash-cards"},{"id":"510841536","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 08","url":"https://quizlet.com/kr/510841536/2020_v101_chapter-08-flash-cards"},{"id":"510841618","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 09","url":"https://quizlet.com/kr/510841618/2020_v101_chapter-09-flash-cards"},{"id":"510841687","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 10","url":"https://quizlet.com/kr/510841687/2020_v101_chapter-10-flash-cards"},{"id":"510841733","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 11","url":"https://quizlet.com/kr/510841733/2020_v101_chapter-11-flash-cards"},{"id":"510841815","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 12","url":"https://quizlet.com/kr/510841815/2020_v101_chapter-12-flash-cards"},{"id":"510841936","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 13","url":"https://quizlet.com/kr/510841936/2020_v101_chapter-13-flash-cards"},{"id":"510842098","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 14","url":"https://quizlet.com/kr/510842098/2020_v101_chapter-14-flash-cards"},{"id":"510842147","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 15","url":"https://quizlet.com/kr/510842147/2020_v101_chapter-15-flash-cards"},{"id":"510842208","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 16","url":"https://quizlet.com/kr/510842208/2020_v101_chapter-16-flash-cards"},{"id":"510842248","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 17","url":"https://quizlet.com/kr/510842248/2020_v101_chapter-17-flash-cards"},{"id":"510842305","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 18","url":"https://quizlet.com/kr/510842305/2020_v101_chapter-18-flash-cards"},{"id":"510842393","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 19","url":"https://quizlet.com/kr/510842393/2020_v101_chapter-19-flash-cards"},{"id":"510842452","folder":"V101_CH","terms":100,"title":"2020_V101_Chapter 20","url":"https://quizlet.com/kr/510842452/2020_v101_chapter-20-flash-cards"},{"id":"510932530","folder":"V201_CH","terms":99,"title":"2020_V201_Chapter 01","url":"https://quizlet.com/kr/510932530/2020_v201_chapter-01-flash-cards"},{"id":"510845151","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 02","url":"https://quizlet.com/kr/510845151/2020_v201_chapter-02-flash-cards"},{"id":"510845465","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 03","url":"https://quizlet.com/kr/510845465/2020_v201_chapter-03-flash-cards"},{"id":"510845543","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 04","url":"https://quizlet.com/kr/510845543/2020_v201_chapter-04-flash-cards"},{"id":"510845601","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 05","url":"https://quizlet.com/kr/510845601/2020_v201_chapter-05-flash-cards"},{"id":"510845706","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 06","url":"https://quizlet.com/kr/510845706/2020_v201_chapter-06-flash-cards"},{"id":"510845755","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 07","url":"https://quizlet.com/kr/510845755/2020_v201_chapter-07-flash-cards"},{"id":"510845809","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 08","url":"https://quizlet.com/kr/510845809/2020_v201_chapter-08-flash-cards"},{"id":"510845940","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 09","url":"https://quizlet.com/kr/510845940/2020_v201_chapter-09-flash-cards"},{"id":"510845997","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 10","url":"https://quizlet.com/kr/510845997/2020_v201_chapter-10-flash-cards"},{"id":"510846057","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 11","url":"https://quizlet.com/kr/510846057/2020_v201_chapter-11-flash-cards"},{"id":"510846141","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 12","url":"https://quizlet.com/kr/510846141/2020_v201_chapter-12-flash-cards"},{"id":"510846217","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 13","url":"https://quizlet.com/kr/510846217/2020_v201_chapter-13-flash-cards"},{"id":"510846284","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 14","url":"https://quizlet.com/kr/510846284/2020_v201_chapter-14-flash-cards"},{"id":"510846340","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 15","url":"https://quizlet.com/kr/510846340/2020_v201_chapter-15-flash-cards"},{"id":"510846421","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 16","url":"https://quizlet.com/kr/510846421/2020_v201_chapter-16-flash-cards"},{"id":"510846492","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 17","url":"https://quizlet.com/kr/510846492/2020_v201_chapter-17-flash-cards"},{"id":"510846558","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 18","url":"https://quizlet.com/kr/510846558/2020_v201_chapter-18-flash-cards"},{"id":"510846614","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 19","url":"https://quizlet.com/kr/510846614/2020_v201_chapter-19-flash-cards"},{"id":"510846670","folder":"V201_CH","terms":100,"title":"2020_V201_Chapter 20","url":"https://quizlet.com/kr/510846670/2020_v201_chapter-20-flash-cards"},{"id":"510842639","folder":"V301_CH","terms":188,"title":"2020_V301_Chapter 01","url":"https://quizlet.com/kr/510842639/2020_v301_chapter-01-flash-cards"},{"id":"510842733","folder":"V301_CH","terms":110,"title":"2020_V301_Chapter 02","url":"https://quizlet.com/kr/510842733/2020_v301_chapter-02-flash-cards"},{"id":"510842789","folder":"V301_CH","terms":178,"title":"2020_V301_Chapter 03","url":"https://quizlet.com/kr/510842789/2020_v301_chapter-03-flash-cards"},{"id":"510842834","folder":"V301_CH","terms":137,"title":"2020_V301_Chapter 04","url":"https://quizlet.com/kr/510842834/2020_v301_chapter-04-flash-cards"},{"id":"510842878","folder":"V301_CH","terms":68,"title":"2020_V301_Chapter 05","url":"https://quizlet.com/kr/510842878/2020_v301_chapter-05-flash-cards"},{"id":"510842934","folder":"V301_CH","terms":265,"title":"2020_V301_Chapter 06","url":"https://quizlet.com/kr/510842934/2020_v301_chapter-06-flash-cards"},{"id":"549837989","folder":"V301_CH","terms":68,"title":"2020_V301_Chapter 07","url":"https://quizlet.com/kr/549837989/2020_v301_chapter-07-flash-cards"},{"id":"510843038","folder":"V301_CH","terms":93,"title":"2020_V301_Chapter 08","url":"https://quizlet.com/kr/510843038/2020_v301_chapter-08-flash-cards"},{"id":"510843096","folder":"V301_CH","terms":156,"title":"2020_V301_Chapter 09","url":"https://quizlet.com/kr/510843096/2020_v301_chapter-09-flash-cards"},{"id":"510843157","folder":"V301_CH","terms":49,"title":"2020_V301_Chapter 10","url":"https://quizlet.com/kr/510843157/2020_v301_chapter-10-flash-cards"},{"id":"510843217","folder":"V301_CH","terms":93,"title":"2020_V301_Chapter 11","url":"https://quizlet.com/kr/510843217/2020_v301_chapter-11-flash-cards"},{"id":"510843268","folder":"V301_CH","terms":112,"title":"2020_V301_Chapter 12","url":"https://quizlet.com/kr/510843268/2020_v301_chapter-12-flash-cards"},{"id":"510843311","folder":"V301_CH","terms":99,"title":"2020_V301_Chapter 13","url":"https://quizlet.com/kr/510843311/2020_v301_chapter-13-flash-cards"},{"id":"510843364","folder":"V301_CH","terms":88,"title":"2020_V301_Chapter 14","url":"https://quizlet.com/kr/510843364/2020_v301_chapter-14-flash-cards"},{"id":"510843437","folder":"V301_CH","terms":83,"title":"2020_V301_Chapter 15","url":"https://quizlet.com/kr/510843437/2020_v301_chapter-15-flash-cards"},{"id":"510843502","folder":"V301_CH","terms":97,"title":"2020_V301_Chapter 16","url":"https://quizlet.com/kr/510843502/2020_v301_chapter-16-flash-cards"},{"id":"510843558","folder":"V301_CH","terms":95,"title":"2020_V301_Chapter 17","url":"https://quizlet.com/kr/510843558/2020_v301_chapter-17-flash-cards"},{"id":"510843629","folder":"V301_CH","terms":37,"title":"2020_V301_Chapter 18","url":"https://quizlet.com/kr/510843629/2020_v301_chapter-18-flash-cards"},{"id":"510843937","folder":"V301_CH","terms":99,"title":"2020_V301_Chapter 19","url":"https://quizlet.com/kr/510843937/2020_v301_chapter-19-flash-cards"},{"id":"510844139","folder":"V301_CH","terms":57,"title":"2020_V301_Chapter 20","url":"https://quizlet.com/kr/510844139/2020_v301_chapter-20-flash-cards"},{"id":"510844188","folder":"V301_CH","terms":76,"title":"2020_V301_Chapter 21","url":"https://quizlet.com/kr/510844188/2020_v301_chapter-21-flash-cards"},{"id":"510844260","folder":"V301_CH","terms":57,"title":"2020_V301_Chapter 22","url":"https://quizlet.com/kr/510844260/2020_v301_chapter-22-flash-cards"},{"id":"510844325","folder":"V301_CH","terms":71,"title":"2020_V301_Chapter 23","url":"https://quizlet.com/kr/510844325/2020_v301_chapter-23-flash-cards"},{"id":"510844388","folder":"V301_CH","terms":84,"title":"2020_V301_Chapter 24","url":"https://quizlet.com/kr/510844388/2020_v301_chapter-24-flash-cards"},{"id":"510844450","folder":"V301_CH","terms":111,"title":"2020_V301_Chapter 25","url":"https://quizlet.com/kr/510844450/2020_v301_chapter-25-flash-cards"},{"id":"510847852","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 01","url":"https://quizlet.com/kr/510847852/2020_v401_chapter-01-flash-cards"},{"id":"510847939","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 02","url":"https://quizlet.com/kr/510847939/2020_v401_chapter-02-flash-cards"},{"id":"510847976","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 03","url":"https://quizlet.com/kr/510847976/2020_v401_chapter-03-flash-cards"},{"id":"510848024","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 04","url":"https://quizlet.com/kr/510848024/2020_v401_chapter-04-flash-cards"},{"id":"510848093","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 05","url":"https://quizlet.com/kr/510848093/2020_v401_chapter-05-flash-cards"},{"id":"510848161","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 06","url":"https://quizlet.com/kr/510848161/2020_v401_chapter-06-flash-cards"},{"id":"510848208","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 07","url":"https://quizlet.com/kr/510848208/2020_v401_chapter-07-flash-cards"},{"id":"510848277","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 08","url":"https://quizlet.com/kr/510848277/2020_v401_chapter-08-flash-cards"},{"id":"510848324","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 09","url":"https://quizlet.com/kr/510848324/2020_v401_chapter-09-flash-cards"},{"id":"510848388","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 10","url":"https://quizlet.com/kr/510848388/2020_v401_chapter-10-flash-cards"},{"id":"510848462","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 11","url":"https://quizlet.com/kr/510848462/2020_v401_chapter-11-flash-cards"},{"id":"510848539","folder":"V401_CH","terms":99,"title":"2020_V401_Chapter 12","url":"https://quizlet.com/kr/510848539/2020_v401_chapter-12-flash-cards"},{"id":"510848624","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 13","url":"https://quizlet.com/kr/510848624/2020_v401_chapter-13-flash-cards"},{"id":"510847208","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 14","url":"https://quizlet.com/kr/510847208/2020_v401_chapter-14-flash-cards"},{"id":"510847256","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 15","url":"https://quizlet.com/kr/510847256/2020_v401_chapter-15-flash-cards"},{"id":"510847309","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 16","url":"https://quizlet.com/kr/510847309/2020_v401_chapter-16-flash-cards"},{"id":"510847357","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 17","url":"https://quizlet.com/kr/510847357/2020_v401_chapter-17-flash-cards"},{"id":"510847422","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 18","url":"https://quizlet.com/kr/510847422/2020_v401_chapter-18-flash-cards"},{"id":"510847466","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 19","url":"https://quizlet.com/kr/510847466/2020_v401_chapter-19-flash-cards"},{"id":"510847794","folder":"V401_CH","terms":100,"title":"2020_V401_Chapter 20","url":"https://quizlet.com/kr/510847794/2020_v401_chapter-20-flash-cards"},{"id":"516736096","folder":"V501_CH","terms":100,"title":"2020_V501_Day 01","url":"https://quizlet.com/kr/516736096/2020_v501_day-01-flash-cards"},{"id":"516736233","folder":"V501_CH","terms":100,"title":"2020_V501_Day 02","url":"https://quizlet.com/kr/516736233/2020_v501_day-02-flash-cards"},{"id":"516736267","folder":"V501_CH","terms":100,"title":"2020_V501_Day 03","url":"https://quizlet.com/kr/516736267/2020_v501_day-03-flash-cards"},{"id":"516736293","folder":"V501_CH","terms":100,"title":"2020_V501_Day 04","url":"https://quizlet.com/kr/516736293/2020_v501_day-04-flash-cards"},{"id":"516736309","folder":"V501_CH","terms":100,"title":"2020_V501_Day 05","url":"https://quizlet.com/kr/516736309/2020_v501_day-05-flash-cards"},{"id":"516736824","folder":"V501_CH","terms":100,"title":"2020_V501_Day 06","url":"https://quizlet.com/kr/516736824/2020_v501_day-06-flash-cards"},{"id":"516736969","folder":"V501_CH","terms":101,"title":"2020_V501_Day 07","url":"https://quizlet.com/kr/516736969/2020_v501_day-07-flash-cards"},{"id":"516737059","folder":"V501_CH","terms":101,"title":"2020_V501_Day 08","url":"https://quizlet.com/kr/516737059/2020_v501_day-08-flash-cards"},{"id":"516737171","folder":"V501_CH","terms":100,"title":"2020_V501_Day 09","url":"https://quizlet.com/kr/516737171/2020_v501_day-09-flash-cards"},{"id":"516737289","folder":"V501_CH","terms":99,"title":"2020_V501_Day 10","url":"https://quizlet.com/kr/516737289/2020_v501_day-10-flash-cards"},{"id":"516737397","folder":"V501_CH","terms":101,"title":"2020_V501_Day 11","url":"https://quizlet.com/kr/516737397/2020_v501_day-11-flash-cards"},{"id":"516737575","folder":"V501_CH","terms":101,"title":"2020_V501_Day 12","url":"https://quizlet.com/kr/516737575/2020_v501_day-12-flash-cards"},{"id":"516737681","folder":"V501_CH","terms":98,"title":"2020_V501_Day 13","url":"https://quizlet.com/kr/516737681/2020_v501_day-13-flash-cards"},{"id":"516737866","folder":"V501_CH","terms":100,"title":"2020_V501_Day 14","url":"https://quizlet.com/kr/516737866/2020_v501_day-14-flash-cards"},{"id":"516737982","folder":"V501_CH","terms":103,"title":"2020_V501_Day 15","url":"https://quizlet.com/kr/516737982/2020_v501_day-15-flash-cards"},{"id":"516738061","folder":"V501_CH","terms":101,"title":"2020_V501_Day 16","url":"https://quizlet.com/kr/516738061/2020_v501_day-16-flash-cards"},{"id":"516738175","folder":"V501_CH","terms":101,"title":"2020_V501_Day 17","url":"https://quizlet.com/kr/516738175/2020_v501_day-17-flash-cards"},{"id":"516738356","folder":"V501_CH","terms":100,"title":"2020_V501_Day 18","url":"https://quizlet.com/kr/516738356/2020_v501_day-18-flash-cards"},{"id":"516738461","folder":"V501_CH","terms":100,"title":"2020_V501_Day 19","url":"https://quizlet.com/kr/516738461/2020_v501_day-19-flash-cards"},{"id":"516738556","folder":"V501_CH","terms":99,"title":"2020_V501_Day 20","url":"https://quizlet.com/kr/516738556/2020_v501_day-20-flash-cards"},{"id":"516738633","folder":"V501_CH","terms":102,"title":"2020_V501_Day 21","url":"https://quizlet.com/kr/516738633/2020_v501_day-21-flash-cards"},{"id":"516738752","folder":"V501_CH","terms":100,"title":"2020_V501_Day 22","url":"https://quizlet.com/kr/516738752/2020_v501_day-22-flash-cards"},{"id":"516738923","folder":"V501_CH","terms":99,"title":"2020_V501_Day 23","url":"https://quizlet.com/kr/516738923/2020_v501_day-23-flash-cards"},{"id":"516739100","folder":"V501_CH","terms":101,"title":"2020_V501_Day 24","url":"https://quizlet.com/kr/516739100/2020_v501_day-24-flash-cards"},{"id":"516739242","folder":"V501_CH","terms":100,"title":"2020_V501_Day 25","url":"https://quizlet.com/kr/516739242/2020_v501_day-25-flash-cards"},{"id":"516739371","folder":"V501_CH","terms":100,"title":"2020_V501_Day 26","url":"https://quizlet.com/kr/516739371/2020_v501_day-26-flash-cards"},{"id":"516739481","folder":"V501_CH","terms":99,"title":"2020_V501_Day 27","url":"https://quizlet.com/kr/516739481/2020_v501_day-27-flash-cards"},{"id":"516739627","folder":"V501_CH","terms":100,"title":"2020_V501_Day 28","url":"https://quizlet.com/kr/516739627/2020_v501_day-28-flash-cards"},{"id":"516739794","folder":"V501_CH","terms":100,"title":"2020_V501_Day 29","url":"https://quizlet.com/kr/516739794/2020_v501_day-29-flash-cards"},{"id":"516739938","folder":"V501_CH","terms":100,"title":"2020_V501_Day 30","url":"https://quizlet.com/kr/516739938/2020_v501_day-30-flash-cards"}]</script>
+<script type="module">
+
+/* Progress stays in this browser (localStorage keys start with "quizlet-").
+   Signed-in progress syncs only to users/{uid}/quizletProgress/{setId}.
+   Never read or write users/{uid}/data or any other subcollection. */
+
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAz01u9o0t2CP0c2Z0OIJArte0Ma3Mef5g",
+  authDomain: "personal-7d614.firebaseapp.com",
+  projectId: "personal-7d614",
+  storageBucket: "personal-7d614.firebasestorage.app",
+  messagingSenderId: "1099390253468",
+  appId: "1:1099390253468:web:22e74715cad16514b37059"
+};
+
+const INTERVALS = [1, 3, 7, 14, 30];
+const FOLDER_ORDER = ["V101_CH", "V201_CH", "V301_CH", "V401_CH", "V501_CH"];
+const FOLDER_HINT = {
+  V101_CH: "Chapter 01–20",
+  V201_CH: "Chapter 01–20",
+  V301_CH: "Chapter 01–25",
+  V401_CH: "Chapter 01–20",
+  V501_CH: "Day 01–30"
+};
+const LS_PROGRESS = "quizlet-progress";
+const LS_OWNER = "quizlet-owner";
+const LS_UI = "quizlet-ui";
+const LS_CATALOG = "quizlet-catalog";
+const LS_CATALOG_REV = "quizlet-catalog-rev";
+const CATALOG_REV = "115";
+const LS_TOMB = "quizlet-tombstones";
+
+const EMBEDDED = JSON.parse(document.getElementById("catalog").textContent);
+let catalog = loadCatalog();
+let progress = loadProgress();
+let tombstones = loadJson(LS_TOMB, {});
+let ui = loadUi();
+let showAllSoon = false;
+let currentUser = null;
+let activeUid = "";
+let fbDb = null;
+let fbAuth = null;
+let fbReady = false;
+let unsub = null;
+let seenRemote = {};
+const dirty = new Set();
+let flushTimer = null;
+let toastTimer = null;
+
+const $ = (id) => document.getElementById(id);
+
+function configReady(c) {
+  if (!c || !c.apiKey || !c.authDomain || !c.projectId || !c.appId) return false;
+  const blob = Object.values(c).join(" ");
+  if (/YOUR_|REPLACE_ME|placeholder|changeme|xxxx+/i.test(blob)) return false;
+  return String(c.apiKey).length >= 20;
+}
+
+function loadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function todayISO() {
+  const d = new Date();
+  return isoFromParts(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+function isoFromParts(y, m, d) {
+  return y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+function parseUTC(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+function addDays(iso, n) {
+  const dt = new Date(parseUTC(iso) + n * 86400000);
+  return isoFromParts(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+function diffDays(from, to) {
+  return Math.round((parseUTC(to) - parseUTC(from)) / 86400000);
+}
+function formatWhen(iso) {
+  const today = todayISO();
+  const delta = diffDays(today, iso);
+  if (delta === 0) return "오늘";
+  if (delta === -1) return "어제";
+  if (delta === 1) return "내일";
+  const [y, m, d] = iso.split("-").map(Number);
+  const nowY = new Date().getFullYear();
+  return (y === nowY ? "" : y + "년 ") + m + "월 " + d + "일";
+}
+function dueLabel(delta) {
+  if (delta < 0) return Math.abs(delta) + "일 지남";
+  if (delta === 0) return "오늘";
+  if (delta === 1) return "내일";
+  return delta + "일 후";
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+function validId(id) {
+  return typeof id === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(id);
+}
+function num(n) {
+  return Number(n || 0).toLocaleString("ko-KR");
+}
+function sortKey(title) {
+  const t = String(title).replace(/_/g, " ");
+  const ch = t.match(/(?:Chapter|CH)\s*(\d+)/i);
+  const day = t.match(/\bDay\s*(\d+)/i);
+  let chap = 999, part = 0;
+  if (ch) {
+    chap = parseInt(ch[1], 10);
+    const rest = t.slice(ch.index + ch[0].length);
+    const m = rest.match(/^\s*[-.]\s*(\d+)/);
+    if (m) part = parseInt(m[1], 10);
+  } else if (day) {
+    chap = parseInt(day[1], 10);
+  } else {
+    const nums = t.match(/\d+/g) || [];
+    if (nums[0]) chap = parseInt(nums[0], 10);
+    if (nums[1]) part = parseInt(nums[1], 10);
+  }
+  return [chap, part, t.toLowerCase()];
+}
+function cmpKey(a, b) {
+  const ka = sortKey(a), kb = sortKey(b);
+  for (let i = 0; i < 3; i++) {
+    if (ka[i] < kb[i]) return -1;
+    if (ka[i] > kb[i]) return 1;
+  }
+  return 0;
+}
+function folderRank(id) {
+  const i = FOLDER_ORDER.indexOf(id);
+  return i === -1 ? 100 : i;
+}
+function normalizeSet(row) {
+  if (Array.isArray(row)) row = { folder: row[0], title: row[1], id: row[2], terms: row[3], url: row[4] };
+  if (!row || typeof row !== "object") return null;
+  const id = String(row.id || row.setId || row.set_id || "").trim();
+  const title = String(row.title || "").trim();
+  const folder = String(row.folder || "").trim();
+  let url = String(row.url || "").trim();
+  if (!url && id) url = "https://quizlet.com/" + id;
+  const terms = Number(row.terms ?? row.termCount ?? row.term_count ?? 0);
+  if (!validId(id) || !title || !folder) return null;
+  if (!/^https:\/\/([a-z]{2,3}\.)?quizlet\.com\//i.test(url)) return null;
+  return { id, folder, title, url, terms: Number.isFinite(terms) && terms > 0 ? Math.round(terms) : 0 };
+}
+function normalizeCatalog(list) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  const seen = new Set();
+  list.forEach((row) => {
+    const set = normalizeSet(row);
+    if (!set || seen.has(set.id)) return;
+    seen.add(set.id);
+    out.push(set);
+  });
+  out.sort((a, b) => folderRank(a.folder) - folderRank(b.folder) || cmpKey(a.title, b.title));
+  return out.length ? out : null;
+}
+function loadCatalog() {
+  const custom = localStorage.getItem(LS_CATALOG_REV) === CATALOG_REV
+    ? normalizeCatalog(loadJson(LS_CATALOG, null))
+    : null;
+  return custom || normalizeCatalog(EMBEDDED) || [];
+}
+function isCustomCatalog() {
+  return localStorage.getItem(LS_CATALOG_REV) === CATALOG_REV && !!localStorage.getItem(LS_CATALOG);
+}
+function normalizeRec(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const reviews = Array.isArray(raw.reviews) ? raw.reviews : [];
+  const clean = [...new Set(reviews.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+  const completedAt = /^\d{4}-\d{2}-\d{2}$/.test(raw.completedAt || "") ? raw.completedAt : null;
+  const updatedAt = typeof raw.updatedAt === "string" ? raw.updatedAt : "";
+  if (!completedAt && clean.length === 0) return null;
+  return { completedAt, reviews: clean, updatedAt };
+}
+function loadProgress() {
+  const raw = loadJson(LS_PROGRESS, {});
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  Object.keys(raw).forEach((id) => {
+    if (!validId(id)) return;
+    const rec = normalizeRec(raw[id]);
+    if (rec) out[id] = rec;
+  });
+  return out;
+}
+function saveProgress() {
+  localStorage.setItem(LS_PROGRESS, JSON.stringify(progress));
+  localStorage.setItem(LS_TOMB, JSON.stringify(tombstones));
+}
+function loadUi() {
+  const raw = loadJson(LS_UI, {});
+  const tabs = ["today", "progress", "sets", "record"];
+  const folder = raw.folder === "all" || FOLDER_ORDER.includes(raw.folder) ? (raw.folder || "V101_CH") : "V101_CH";
+  return {
+    q: typeof raw.q === "string" ? raw.q : "",
+    folder: folder,
+    tab: tabs.includes(raw.tab) ? raw.tab : "today"
+  };
+}
+function saveUi() {
+  localStorage.setItem(LS_UI, JSON.stringify(ui));
+}
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+let syncText = "이 브라우저에 저장해요.";
+let syncBad = false;
+function setSync(text, bad) {
+  syncText = text;
+  syncBad = !!bad;
+  const el = $("sync");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("bad", !!bad);
+}
+function foldersInUse() {
+  const ids = [];
+  catalog.forEach((s) => { if (!ids.includes(s.folder)) ids.push(s.folder); });
+  ids.sort((a, b) => folderRank(a) - folderRank(b) || a.localeCompare(b));
+  return ids;
+}
+function folderLabel(id) {
+  return FOLDER_HINT[id] ? id.replace(/_CH$/, "") : id;
+}
+function listedIn(folder) {
+  const q = ui.q.trim().toLowerCase();
+  return catalog.filter((s) => s.folder === folder && (!q || s.title.toLowerCase().includes(q)));
+}
+function scheduleOf(rec) {
+  if (!rec || !rec.completedAt) return null;
+  const n = rec.reviews.length;
+  const interval = INTERVALS[Math.min(n, INTERVALS.length - 1)];
+  const anchor = n ? rec.reviews[n - 1] : rec.completedAt;
+  const due = addDays(anchor, interval);
+  return { due, interval, delta: diffDays(todayISO(), due), stage: n };
+}
+function dueSets() {
+  return catalog.map((s) => ({ set: s, rec: progress[s.id], sch: scheduleOf(progress[s.id]) }))
+    .filter((x) => x.sch && x.sch.delta <= 0)
+    .sort((a, b) => a.sch.delta - b.sch.delta || folderRank(a.set.folder) - folderRank(b.set.folder) || cmpKey(a.set.title, b.set.title));
+}
+function upcoming() {
+  return catalog.map((s) => ({ set: s, sch: scheduleOf(progress[s.id]) }))
+    .filter((x) => x.sch && x.sch.delta > 0 && x.sch.delta <= 14)
+    .sort((a, b) => a.sch.delta - b.sch.delta || cmpKey(a.set.title, b.set.title));
+}
+function sums(list) {
+  let done = 0, terms = 0, doneTerms = 0;
+  list.forEach((s) => {
+    terms += s.terms;
+    if (progress[s.id] && progress[s.id].completedAt) {
+      done += 1;
+      doneTerms += s.terms;
+    }
+  });
+  return { total: list.length, done, terms, doneTerms };
+}
+function pct(part, total) {
+  if (!total) return 0;
+  return Math.max(0, Math.min(100, Math.round(part / total * 100)));
+}
+function bar(part, total) {
+  return '<div class="bar" role="presentation"><span style="width:' + pct(part, total) + '%"></span></div>';
+}
+
+
+function paintTabs() {
+  document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === ui.tab));
+}
+function setRow(set) {
+  const rec = progress[set.id];
+  const done = !!(rec && rec.completedAt);
+  const sch = scheduleOf(rec);
+  let sub = num(set.terms) + "단어";
+  if (sch) sub += " · 복습 " + rec.reviews.length + "회 · " + dueLabel(sch.delta);
+  else if (done) sub += " · 완료";
+  const review = done
+    ? '<button type="button" class="pill" data-act="review" data-id="' + esc(set.id) + '">' +
+      (rec.reviews.includes(todayISO()) ? "오늘 취소" : "복습함") + "</button>"
+    : "";
+  const chips = rec && rec.reviews.length
+    ? '<div class="chips">' + rec.reviews.map((d) =>
+        '<span class="chip">' + esc(formatWhen(d)) +
+        '<button type="button" data-act="remove-review" data-id="' + esc(set.id) + '" data-date="' + esc(d) + '" aria-label="이 날짜 기록 지우기">×</button></span>'
+      ).join("") + "</div>"
+    : "";
+  const when = sch ? dueLabel(sch.delta) : "";
+  return '<article class="item" id="set-' + esc(set.id) + '" data-id="' + esc(set.id) + '">' +
+    '<div class="when">' + esc(when) + '</div>' +
+    '<div><label class="tick"><input type="checkbox" data-act="complete" data-id="' + esc(set.id) + '"' + (done ? " checked" : "") + '><span class="sr">첫 학습 완료</span></label>' +
+    '<h3>' + esc(set.title) + '</h3><p class="sub">' + sub + '</p>' + chips + '</div>' +
+    '<div class="row-actions">' + review +
+    '<a class="pill" href="' + esc(set.url) + '" target="_blank" rel="noopener noreferrer">열기</a></div></article>';
+}
+function weekdayName(iso) {
+  return ["일", "월", "화", "수", "목", "금", "토"][new Date(parseUTC(iso)).getUTCDay()];
+}
+function renderToday() {
+  const due = dueSets();
+  const soon = upcoming();
+  const today = todayISO();
+  const [y, m, d] = today.split("-");
+  $("panel").innerHTML =
+    '<div class="dateblock"><span class="big">' + Number(d) + '</span><div class="rest">' + weekdayName(today) + "요일<br>" + y + "년 " + Number(m) + "월</div></div>" +
+    "<h2>오늘 복습 " + due.length + '</h2><div class="agenda">' +
+    (due.length ? due.map((x) => setRow(x.set)).join("") : '<p class="empty">오늘 복습할 세트가 없어요. 세트를 완료하면 다음 날 여기로 옵니다.</p>') +
+    '</div><h2>다가오는 2주</h2><div class="agenda">' +
+    (soon.length ? soon.map((x) => setRow(x.set)).join("") : '<p class="empty">2주 안에 돌아올 복습이 없어요.</p>') + "</div>";
+}
+function renderProgress() {
+  const all = sums(catalog);
+  const tiles = [{ label: "전체", hint: "다섯 폴더", s: all }].concat(foldersInUse().map((id) => ({
+    label: folderLabel(id),
+    hint: FOLDER_HINT[id] || "",
+    s: sums(catalog.filter((x) => x.folder === id))
+  })));
+  $("panel").innerHTML = '<h2>전체 진도</h2><div class="tiles">' + tiles.map((t) =>
+    '<article class="tile"><span class="hint">' + esc(t.hint) + "</span><h3>" + esc(t.label) + '</h3><p class="big">' + t.s.done + "<em> / " + t.s.total + '</em></p><div class="meter"><span style="width:' + pct(t.s.done, t.s.total) + '%"></span></div><p class="words">' + num(t.s.doneTerms) + " / " + num(t.s.terms) + " 단어</p></article>"
+  ).join("") + "</div>";
+}
+function setsInView() {
+  const q = ui.q.trim().toLowerCase();
+  return catalog.filter((s) => (ui.folder === "all" || s.folder === ui.folder) && (!q || s.title.toLowerCase().includes(q)));
+}
+function renderSets() {
+  const ids = ["all"].concat(foldersInUse());
+  const seg = ids.map((id) =>
+    '<button type="button" data-folder="' + esc(id) + '"' + (ui.folder === id ? ' class="on"' : "") + ">" +
+    (id === "all" ? "전체" : esc(folderLabel(id))) + "</button>"
+  ).join("");
+  const rows = setsInView();
+  const focus = document.activeElement && document.activeElement.id === "q";
+  const caret = focus ? $("q").selectionStart : null;
+  $("panel").innerHTML =
+    '<div class="seg">' + seg + "</div>" +
+    '<input id="q" class="search" type="search" placeholder="세트 이름" autocomplete="off" value="' + esc(ui.q) + '">' +
+    '<div id="set-list" class="agenda">' + (rows.length ? rows.map(setRow).join("") : '<p class="empty">해당하는 세트가 없어요.</p>') + "</div>";
+  if (focus) {
+    const box = $("q");
+    box.focus();
+    if (caret != null) box.setSelectionRange(caret, caret);
+  }
+}
+function renderRecord() {
+  $("panel").innerHTML =
+    '<h2>복습 간격</h2>' +
+    '<p class="prose">세트를 완료하면 다음 날이 첫 복습입니다. 그다음은 3일, 7일, 14일, 그리고 이후에는 30일마다입니다. 기준은 완료한 날이고, 복습을 기록한 뒤에는 그 날짜입니다.</p>' +
+    '<h2>백업</h2>' +
+    '<p class="prose">기록 저장은 이 브라우저의 진행을 파일로 받습니다. 기록 불러오기는 그 파일을 기존 기록에 합칩니다.</p>' +
+    '<div class="block-actions">' +
+      '<button type="button" class="pill" data-act="export">기록 저장</button>' +
+      '<button type="button" class="pill" data-act="import">기록 불러오기</button>' +
+    "</div>" +
+    (isCustomCatalog() ? '<button type="button" class="textbtn" data-act="revert">기본 세트 목록으로</button>' : "");
+}
+function render() {
+  paintTabs();
+  if (ui.tab === "progress") renderProgress();
+  else if (ui.tab === "sets") renderSets();
+  else if (ui.tab === "record") renderRecord();
+  else renderToday();
+  setSync(syncText, syncBad);
+}
+
+function jumpTo(id) {
+  const set = catalog.find((s) => s.id === id);
+  if (!set) return;
+  ui.tab = "sets";
+  ui.folder = set.folder;
+  ui.q = "";
+  saveUi();
+  render();
+  const el = $("set-" + id);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function commit(id, rec) {
+  if (!validId(id)) return;
+  const next = rec ? normalizeRec({ ...rec, updatedAt: new Date().toISOString() }) : null;
+  if (!next) {
+    delete progress[id];
+    tombstones[id] = new Date().toISOString();
+  } else {
+    progress[id] = next;
+    delete tombstones[id];
+  }
+  saveProgress();
+  render();
+  queuePush(id);
+}
+function toggleComplete(id, on) {
+  const cur = progress[id] ? { ...progress[id], reviews: progress[id].reviews.slice() } : { completedAt: null, reviews: [], updatedAt: "" };
+  if (on) {
+    if (!cur.completedAt) cur.completedAt = cur.reviews[0] || todayISO();
+  } else {
+    cur.completedAt = null;
+  }
+  commit(id, cur);
+}
+function reviewToday(id) {
+  const cur = progress[id];
+  if (!cur || !cur.completedAt) {
+    toast("먼저 첫 학습 완료를 눌러 주세요.");
+    return;
+  }
+  const today = todayISO();
+  const reviews = cur.reviews.includes(today) ? cur.reviews.filter((d) => d !== today) : cur.reviews.concat(today).sort();
+  commit(id, { ...cur, reviews });
+}
+function removeReview(id, date) {
+  const cur = progress[id];
+  if (!cur) return;
+  commit(id, { ...cur, reviews: cur.reviews.filter((d) => d !== date) });
+}
+function onClick(e) {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const act = btn.dataset.act;
+  const id = btn.dataset.id;
+  if (act === "review") reviewToday(id);
+  else if (act === "remove-review") removeReview(id, btn.dataset.date);
+  else if (act === "jump") jumpTo(id);
+  else if (act === "export") exportBackup();
+  else if (act === "import") $("file").click();
+  else if (act === "revert") {
+    localStorage.removeItem(LS_CATALOG);
+    localStorage.removeItem(LS_CATALOG_REV);
+    catalog = normalizeCatalog(EMBEDDED) || [];
+    render();
+    toast("기본 세트 목록으로 돌렸어요. 진행 기록은 그대로예요.");
+  }
+}
+function onChange(e) {
+  const input = e.target;
+  if (input && input.dataset && input.dataset.act === "complete") {
+    toggleComplete(input.dataset.id, input.checked);
+  }
+}
+
+function exportBackup() {
+  const payload = {
+    app: "quizlet-progress",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    progress
+  };
+  if (isCustomCatalog()) payload.sets = catalog;
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "quizlet-progress-" + todayISO() + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("진행 기록을 저장했어요.");
+}
+function applyCatalog(list) {
+  const next = normalizeCatalog(list);
+  if (!next) return false;
+  catalog = next;
+  localStorage.setItem(LS_CATALOG, JSON.stringify(next));
+  localStorage.setItem(LS_CATALOG_REV, CATALOG_REV);
+  saveUi();
+  render();
+  return true;
+}
+function mergeProgressMap(map) {
+  let added = 0;
+  Object.keys(map || {}).forEach((id) => {
+    if (!validId(id)) return;
+    const incoming = normalizeRec(map[id]);
+    if (!incoming) return;
+    const local = progress[id];
+    if (!local) {
+      progress[id] = { ...incoming, updatedAt: new Date().toISOString() };
+      added += 1;
+      queuePush(id);
+      return;
+    }
+    const reviews = [...new Set(local.reviews.concat(incoming.reviews))].sort();
+    let completedAt = local.completedAt;
+    if (incoming.completedAt && (!completedAt || incoming.completedAt < completedAt)) completedAt = incoming.completedAt;
+    const changed = reviews.join() !== local.reviews.join() || completedAt !== local.completedAt;
+    if (changed) {
+      progress[id] = { completedAt, reviews, updatedAt: new Date().toISOString() };
+      delete tombstones[id];
+      added += 1;
+      queuePush(id);
+    }
+  });
+  saveProgress();
+  render();
+  return added;
+}
+async function importFile(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch (e) { toast("JSON 파일을 읽지 못했어요."); return; }
+  if (Array.isArray(data)) {
+    if (applyCatalog(data)) toast("세트 목록 " + catalog.length + "개로 바꿨어요.");
+    else toast("세트 목록 형식이 아니에요.");
+    return;
+  }
+  if (data && Array.isArray(data.sets)) applyCatalog(data.sets);
+  const map = data && data.progress && typeof data.progress === "object" ? data.progress : null;
+  if (!map) {
+    if (data && data.sets) toast("세트 목록을 불러왔어요.");
+    else toast("진행 기록이 없는 파일이에요.");
+    return;
+  }
+  const n = mergeProgressMap(map);
+  toast(n ? "기록 " + n + "개를 합쳤어요." : "새로 합칠 기록이 없어요.");
+}
+
+function inAppName() {
+  const ua = navigator.userAgent || "";
+  if (/KAKAOTALK/i.test(ua)) return "카카오톡";
+  if (/NAVER\(/i.test(ua)) return "네이버";
+  if (/Instagram|FBAN|FBAV|Line\//i.test(ua)) return "이 앱";
+  return "";
+}
+function friendlyError(err) {
+  const code = (err && err.code) || "";
+  const map = {
+    "auth/unauthorized-domain": "이 주소에서는 로그인이 막혀 있어요. GitHub Pages 주소에서 다시 열어 주세요. 기록은 이 기기에 남아요.",
+    "auth/popup-blocked": "로그인 팝업이 막혔어요. 브라우저에서 팝업을 허용해 주세요.",
+    "auth/popup-closed-by-user": "",
+    "auth/cancelled-popup-request": "",
+    "permission-denied": "클라우드에 저장할 권한이 없어요. 이 기기에만 남겨 둘게요."
+  };
+  return map[code] != null ? map[code] : "클라우드 연결에 실패했어요. 이 기기의 기록은 그대로예요.";
+}
+
+function queuePush(id) {
+  if (!currentUser || !fbDb || !validId(id)) return;
+  dirty.add(id);
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(flushDirty, 350);
+}
+async function flushDirty() {
+  if (!currentUser || !fbDb) return;
+  const ids = [...dirty];
+  dirty.clear();
+  if (!ids.length) return;
+  setSync("동기화하는 중…");
+  try {
+    for (let i = 0; i < ids.length; i += 400) {
+      const batch = fbWriteBatch();
+      ids.slice(i, i + 400).forEach((id) => {
+        const ref = fbDoc(currentUser.uid, id);
+        const rec = progress[id];
+        if (!rec) batch.delete(ref);
+        else batch.set(ref, { completedAt: rec.completedAt, reviews: rec.reviews, updatedAt: rec.updatedAt });
+      });
+      await batch.commit();
+    }
+    setSync(currentUser.displayName ? currentUser.displayName + " 계정에 동기화돼요." : "Google 계정에 동기화돼요.");
+  } catch (err) {
+    ids.forEach((id) => dirty.add(id));
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(flushDirty, 4000);
+    console.warn(err);
+    const msg = friendlyError(err);
+    if (msg) { setSync(msg, true); toast(msg); }
+  }
+}
+
+let fbDoc = null;
+let fbWriteBatch = null;
+let fbCollection = null;
+let fbGetDocs = null;
+let fbOnSnapshot = null;
+
+function sameContent(a, b) {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a.completedAt === b.completedAt && a.reviews.join() === b.reviews.join();
+}
+function unionRec(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  const reviews = [...new Set(a.reviews.concat(b.reviews))].sort();
+  let completedAt = null;
+  if (a.completedAt && b.completedAt) completedAt = a.completedAt < b.completedAt ? a.completedAt : b.completedAt;
+  else completedAt = a.completedAt || b.completedAt;
+  if (!completedAt && !reviews.length) return null;
+  const changed = !sameContent(a, { completedAt, reviews }) || !sameContent(b, { completedAt, reviews });
+  const newer = (a.updatedAt || "") > (b.updatedAt || "") ? a.updatedAt : b.updatedAt;
+  return { completedAt, reviews, updatedAt: changed ? new Date().toISOString() : (newer || new Date().toISOString()) };
+}
+function stashIfOther(uid) {
+  const owner = localStorage.getItem(LS_OWNER) || "";
+  if (!owner || owner === uid) return;
+  localStorage.setItem("quizlet-progress-" + owner, localStorage.getItem(LS_PROGRESS) || "{}");
+  localStorage.setItem("quizlet-tombstones-" + owner, localStorage.getItem(LS_TOMB) || "{}");
+  const saved = localStorage.getItem("quizlet-progress-" + uid);
+  const savedTomb = localStorage.getItem("quizlet-tombstones-" + uid);
+  localStorage.setItem(LS_PROGRESS, saved || "{}");
+  localStorage.setItem(LS_TOMB, savedTomb || "{}");
+  localStorage.setItem(LS_OWNER, saved ? uid : "");
+  progress = loadProgress();
+  tombstones = loadJson(LS_TOMB, {});
+}
+async function reconcile(uid) {
+  stashIfOther(uid);
+  const owner = localStorage.getItem(LS_OWNER) || "";
+  const firstBlend = owner === "" || owner === "local";
+  const snap = await fbGetDocs(fbCollection(uid));
+  const remote = {};
+  snap.forEach((ds) => {
+    if (!validId(ds.id)) return;
+    const rec = normalizeRec(ds.data());
+    if (rec) remote[ds.id] = rec;
+  });
+  const local = loadProgress();
+  const ids = new Set([...Object.keys(local), ...Object.keys(remote), ...Object.keys(tombstones)]);
+  const next = {};
+  const writes = [];
+  ids.forEach((id) => {
+    const L = local[id] || null;
+    const R = remote[id] || null;
+    const tomb = tombstones[id] || "";
+    if (tomb && (!R || (R.updatedAt || "") < tomb) && (!L || (L.updatedAt || "") <= tomb)) {
+      if (R) writes.push([id, null]);
+      return;
+    }
+    if (tomb && R && (R.updatedAt || "") >= tomb) delete tombstones[id];
+    let chosen = null;
+    if (firstBlend) chosen = unionRec(L, R);
+    else if (!L) chosen = R;
+    else if (!R) chosen = L;
+    else chosen = (L.updatedAt || "") > (R.updatedAt || "") ? L : R;
+    if (chosen) next[id] = chosen;
+    if (!sameContent(chosen, R) || (!chosen && R) || (chosen && !R)) {
+      if (!(chosen && R && sameContent(chosen, R) && (chosen.updatedAt || "") === (R.updatedAt || ""))) {
+        writes.push([id, chosen]);
+      }
+    }
+  });
+  progress = next;
+  localStorage.setItem(LS_OWNER, uid);
+  saveProgress();
+  render();
+  if (writes.length) {
+    for (let i = 0; i < writes.length; i += 400) {
+      const batch = fbWriteBatch();
+      writes.slice(i, i + 400).forEach(([id, rec]) => {
+        const ref = fbDoc(uid, id);
+        if (!rec) batch.delete(ref);
+        else batch.set(ref, { completedAt: rec.completedAt, reviews: rec.reviews, updatedAt: rec.updatedAt });
+      });
+      await batch.commit();
+    }
+  }
+}
+function subscribe(uid) {
+  if (unsub) unsub();
+  seenRemote = {};
+  unsub = fbOnSnapshot(fbCollection(uid), (snap) => {
+    let changed = false;
+    const present = new Set();
+    snap.forEach((ds) => {
+      if (!validId(ds.id)) return;
+      present.add(ds.id);
+      const rec = normalizeRec(ds.data());
+      const tomb = tombstones[ds.id] || "";
+      if (tomb && rec && (rec.updatedAt || "") < tomb) {
+        queuePush(ds.id);
+        return;
+      }
+      if (tomb && rec) delete tombstones[ds.id];
+      const local = progress[ds.id] || null;
+      if (rec && (!local || (rec.updatedAt || "") > (local.updatedAt || ""))) {
+        progress[ds.id] = rec;
+        changed = true;
+      }
+      seenRemote[ds.id] = (rec && rec.updatedAt) || "";
+    });
+    Object.keys(seenRemote).forEach((id) => {
+      if (present.has(id)) return;
+      const local = progress[id];
+      const seenAt = seenRemote[id] || "";
+      if (local && (local.updatedAt || "") <= seenAt) {
+        delete progress[id];
+        changed = true;
+      } else if (local) {
+        queuePush(id);
+      }
+      delete seenRemote[id];
+      if (!local) delete tombstones[id];
+    });
+    if (changed) { saveProgress(); render(); }
+  }, (err) => {
+    console.warn(err);
+    const msg = friendlyError(err);
+    if (msg) setSync(msg, true);
+  });
+}
+async function enterSignedIn(user) {
+  currentUser = user;
+  $("btn-login").hidden = true;
+  $("user").hidden = false;
+  $("who").textContent = user.displayName || user.email || "로그인됨";
+  $("avatar").src = user.photoURL || "";
+  $("avatar").alt = "";
+  $("avatar").hidden = !user.photoURL;
+  setSync("기록을 맞추는 중…");
+  try {
+    await reconcile(user.uid);
+    subscribe(user.uid);
+    setSync((user.displayName || "계정") + "에 동기화돼요.");
+  } catch (err) {
+    console.warn(err);
+    const msg = friendlyError(err);
+    if (msg) { setSync(msg, true); toast(msg); }
+  }
+}
+function enterSignedOut() {
+  if (unsub) { unsub(); unsub = null; }
+  currentUser = null;
+  $("user").hidden = true;
+  $("btn-login").hidden = !fbReady;
+  setSync(fbReady ? "로그인하지 않아도 이 기기에 남아요." : "이 브라우저에만 저장돼요.");
+}
+async function login() {
+  if (!fbReady || !fbAuth) {
+    toast("로그인을 쓸 수 없어요. 기록은 이 브라우저에 남아요.");
+    return;
+  }
+  const inApp = inAppName();
+  if (inApp) {
+    toast(inApp + " 안에서는 구글 로그인이 막혀요. Chrome이나 Safari에서 열어 주세요.");
+    return;
+  }
+  const provider = new fbGoogle();
+  provider.setCustomParameters({ prompt: "select_account" });
+  try {
+    await fbSignIn(fbAuth, provider);
+  } catch (err) {
+    const msg = friendlyError(err);
+    if (msg) toast(msg);
+  }
+}
+async function logout() {
+  try {
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    if (currentUser && fbDb) await flushDirty();
+    if (unsub) { unsub(); unsub = null; }
+    if (fbAuth) await fbSignOut(fbAuth);
+  } catch (err) {
+    const msg = friendlyError(err);
+    if (msg) toast(msg);
+  }
+}
+
+let fbGoogle = null;
+let fbSignIn = null;
+let fbSignOut = null;
+
+async function bootFirebase() {
+  if (!configReady(FIREBASE_CONFIG)) {
+    fbReady = false;
+    enterSignedOut();
+    return;
+  }
+  try {
+    const appMod = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js");
+    const authMod = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js");
+    const fsMod = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js");
+    const app = appMod.initializeApp(FIREBASE_CONFIG);
+    fbAuth = authMod.getAuth(app);
+    fbGoogle = authMod.GoogleAuthProvider;
+    fbSignIn = authMod.signInWithPopup;
+    fbSignOut = authMod.signOut;
+    try {
+      await authMod.setPersistence(fbAuth, authMod.browserLocalPersistence);
+    } catch (e) { /* private mode still works for the session */ }
+    try {
+      fbDb = fsMod.initializeFirestore(app, {
+        localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() })
+      });
+    } catch (e) {
+      try { fbDb = fsMod.initializeFirestore(app, { localCache: fsMod.memoryLocalCache() }); }
+      catch (e2) { fbDb = fsMod.getFirestore(app); }
+    }
+    fbDoc = (uid, id) => fsMod.doc(fbDb, "users", uid, "quizletProgress", id);
+    fbCollection = (uid) => fsMod.collection(fbDb, "users", uid, "quizletProgress");
+    fbGetDocs = fsMod.getDocs;
+    fbOnSnapshot = fsMod.onSnapshot;
+    fbWriteBatch = () => fsMod.writeBatch(fbDb);
+    fbReady = true;
+    authMod.onAuthStateChanged(fbAuth, (user) => {
+      if (user) {
+        if (activeUid === user.uid && unsub) return;
+        activeUid = user.uid;
+        enterSignedIn(user);
+      } else {
+        activeUid = "";
+        enterSignedOut();
+      }
+    });
+  } catch (err) {
+    console.warn(err);
+    fbReady = false;
+    enterSignedOut();
+  }
+}
+
+
+document.body.addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-tab]");
+  if (tab) {
+    ui.tab = tab.dataset.tab;
+    saveUi();
+    render();
+    return;
+  }
+  const folder = e.target.closest("[data-folder]");
+  if (folder) {
+    ui.folder = folder.dataset.folder;
+    saveUi();
+    render();
+    return;
+  }
+  onClick(e);
+});
+document.body.addEventListener("change", onChange);
+document.body.addEventListener("input", (e) => {
+  if (e.target.id !== "q") return;
+  ui.q = e.target.value;
+  saveUi();
+  const list = $("set-list");
+  if (!list) return;
+  const rows = setsInView();
+  list.innerHTML = rows.length ? rows.map(setRow).join("") : '<p class="empty">해당하는 세트가 없어요.</p>';
+});
+$("file").addEventListener("change", () => {
+  const file = $("file").files && $("file").files[0];
+  $("file").value = "";
+  if (file) importFile(file);
+});
+$("btn-login").addEventListener("click", login);
+$("btn-logout").addEventListener("click", logout);
+
+render();
+bootFirebase();
+</script>
+</body>
+</html>
