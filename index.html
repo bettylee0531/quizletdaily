@@ -111,7 +111,9 @@
   .textbtn { border: 0; background: none; color: var(--muted); font-size: 15px; padding: 8px 0; min-height: 40px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--side); color: #fff; border-radius: 12px; padding: 8px 14px; max-width: min(420px, calc(100% - 32px)); opacity: 0; pointer-events: none; transition: .2s; z-index: 40; text-align: center; }
   .toast.show { opacity: 1; }
+  .toast.has-action { pointer-events: auto; }
   .toast small { display: block; margin-top: 4px; font-family: "IBM Plex Sans KR", sans-serif; font-size: 12px; letter-spacing: 0; opacity: .85; }
+  .toast-retry { margin-top: 8px; border: 1px solid #e7f4f2; background: transparent; color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 14px; }
   @media (max-width: 800px) {
     body { display: block; padding-bottom: 84px; }
     aside { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 20; height: auto; max-height: none; overflow: visible; flex-direction: row; align-items: center; gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
@@ -131,6 +133,7 @@
     .cal { padding: 8px; }
     .cal-day { min-height: 64px; padding: 2px; }
     .mini { font-size: 10px; }
+    .toast.has-action { bottom: 96px; }
   }
 </style>
 </head>
@@ -418,14 +421,18 @@ function saveUi() {
 function hideToast() {
   clearTimeout(toastTimer);
   const el = $("toast");
-  if (el) el.classList.remove("show");
+  if (el) el.classList.remove("show", "has-action");
 }
-function toast(msg, detail) {
+function toast(msg, detail, action) {
   const el = $("toast");
-  el.innerHTML = esc(msg) + (detail ? "<small>" + esc(detail) + "</small>" : "");
+  let html = esc(msg);
+  if (detail) html += "<small>" + esc(detail) + "</small>";
+  if (action) html += '<button type="button" class="toast-retry" data-act="retry-cloud">' + esc(action) + "</button>";
+  el.innerHTML = html;
+  el.classList.toggle("has-action", !!action);
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), detail ? 7000 : 3200);
+  if (!action) toastTimer = setTimeout(() => el.classList.remove("show", "has-action"), detail ? 7000 : 3200);
 }
 let syncText = "이 브라우저에 저장해요.";
 let syncBad = false;
@@ -1117,14 +1124,14 @@ function cloudDetail(err, fallbackOp) {
   if (!op && !code) return "";
   return (op ? op + " · " : "") + (code || "unknown");
 }
-function reportCloudError(err, fallbackOp) {
+function reportCloudError(err, fallbackOp, withRetry) {
   const msg = friendlyError(err);
   const detail = cloudDetail(err, fallbackOp);
   if (!msg) return;
   setSync(msg, true);
   if (!flushErrorShown) {
     flushErrorShown = true;
-    toast(msg, detail);
+    toast(msg, detail, withRetry ? "다시 시도" : "");
   }
 }
 function isDenied(err) {
@@ -1132,46 +1139,48 @@ function isDenied(err) {
   const msg = String((err && err.message) || "");
   return code === "permission-denied" || code === "unauthenticated" || code.indexOf("permission-denied") !== -1 || /insufficient permissions/i.test(msg);
 }
-async function waitForAuth(user) {
-  if (!fbAuth || !user) {
-    const err = new Error("no user");
-    err.code = "unauthenticated";
-    throw err;
-  }
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+const RETRY_WAITS = [500, 1500, 3000, 6000, 10000];
+function isTransient(err) {
+  const code = errorCode(err);
+  return /unavailable|deadline-exceeded|aborted|cancelled|network-request-failed|internal/.test(code);
+}
+function shouldRetry(err) {
+  return isDenied(err) || isTransient(err);
+}
+function unauthErr(op) {
+  const err = new Error("signed out");
+  err.code = "unauthenticated";
+  err.op = op || "";
+  return err;
+}
+async function ensureToken(user, force) {
+  if (!fbAuth || !user) throw unauthErr();
   if (typeof fbAuth.authStateReady === "function") await fbAuth.authStateReady();
   const live = fbAuth.currentUser;
-  if (!live || live.uid !== user.uid) {
-    const err = new Error("signed out");
-    err.code = "unauthenticated";
-    throw err;
+  if (!live || live.uid !== user.uid) throw unauthErr();
+  await live.getIdToken(!!force);
+  if (fbOnIdTokenChanged) {
+    await new Promise((resolve) => {
+      let settled = false;
+      const finish = () => { if (!settled) { settled = true; resolve(); } };
+      let stop = function () {};
+      try {
+        stop = fbOnIdTokenChanged(fbAuth, (next) => {
+          if (next && next.uid === user.uid) {
+            queueMicrotask(() => { try { stop(); } catch (e) { /* already stopped */ } });
+            finish();
+          }
+        }) || function () {};
+      } catch (e) { finish(); return; }
+      setTimeout(() => { try { stop(); } catch (e) { /* ignore */ } finish(); }, 1500);
+    });
   }
-  await live.getIdToken(true);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) {
-    const err = new Error("signed out");
-    err.code = "unauthenticated";
-    throw err;
-  }
+  await sleep(force ? 250 : 80);
+  if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) throw unauthErr();
   return fbAuth.currentUser;
-}
-async function withAuthRetry(uid, fn) {
-  const first = fbAuth && fbAuth.currentUser;
-  if (!first || first.uid !== uid) {
-    const err = new Error("no user");
-    err.code = "unauthenticated";
-    throw err;
-  }
-  await waitForAuth(first);
-  try {
-    return await fn();
-  } catch (err) {
-    if (!isDenied(err)) throw err;
-    const again = fbAuth.currentUser;
-    if (!again || again.uid !== uid) throw err;
-    await again.getIdToken(true);
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    return await fn();
-  }
 }
 
 function queuePush(id) {
@@ -1181,33 +1190,53 @@ function queuePush(id) {
   flushTimer = setTimeout(flushDirty, 350);
 }
 let flushErrorShown = false;
+let flushBusy = false;
 async function flushDirty() {
   const live = fbAuth && fbAuth.currentUser;
-  if (!live || !fbDb) return;
+  if (!live || !fbDb || flushBusy) return;
   const uid = live.uid;
   if (!dirty.size) return;
   dirty.clear();
+  flushBusy = true;
   setSync("동기화하는 중…");
+  let lastErr = null;
   try {
-    await withAuthRetry(uid, () => writeCloud(uid));
+    for (let attempt = 0; attempt <= RETRY_WAITS.length; attempt++) {
+      if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+      try {
+        await ensureToken(fbAuth.currentUser, attempt > 0);
+        await writeCloud(uid);
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        console.warn(err);
+        if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+        if (!shouldRetry(err) || attempt === RETRY_WAITS.length) break;
+        setSync("연결 중…");
+        await sleep(RETRY_WAITS[attempt]);
+      }
+    }
+    if (lastErr) {
+      dirty.add("pending");
+      if (fbAuth.currentUser && fbAuth.currentUser.uid === uid && isDenied(lastErr)) {
+        reportCloudError(lastErr, "기록 문서 쓰기", true);
+      } else if (fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
+        setSync("연결 중…");
+      }
+      return;
+    }
     flushErrorShown = false;
+    cloudConnected = true;
     if (fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
-      const name = fbAuth.currentUser.displayName;
-      setSync((name || "계정") + "에 동기화돼요.");
+      setSync((fbAuth.currentUser.displayName || "계정") + "에 동기화돼요.");
     }
     if (dirty.size) {
       clearTimeout(flushTimer);
       flushTimer = setTimeout(flushDirty, 350);
     }
-  } catch (err) {
-    dirty.add("pending");
-    console.warn(err);
-    if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-    reportCloudError(err, "기록 문서 쓰기");
-    clearTimeout(flushTimer);
-    flushTimer = setTimeout(() => {
-      if (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === uid) flushDirty();
-    }, 5000);
+  } finally {
+    flushBusy = false;
   }
 }
 
@@ -1356,7 +1385,7 @@ function absorbTombs(remoteTombs) {
 async function reconcile(uid) {
   stashIfOther(uid);
   if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-  const cloud = await withAuthRetry(uid, () => readMainDoc(uid));
+  const cloud = await readMainDoc(uid);
   if (!cloud || !fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
   mergeLegacy(cloud, await readLegacy(uid));
   const remote = cloud.remote;
@@ -1387,10 +1416,17 @@ async function reconcile(uid) {
   localStorage.setItem(LS_OWNER, uid);
   saveProgress();
   render();
-  if (needWrite) await withAuthRetry(uid, () => writeCloud(uid));
+  if (needWrite) await writeCloud(uid);
 }
-let listenRetriedFor = "";
 let authGen = 0;
+let cloudConnected = false;
+let connectBusy = false;
+let listenFails = 0;
+let listenRetryTimer = null;
+function clearListenRetry() {
+  clearTimeout(listenRetryTimer);
+  listenRetryTimer = null;
+}
 function applyRemoteDoc(remote, remoteTombs) {
   let changed = absorbTombs(remoteTombs);
   const ids = new Set([...Object.keys(progress), ...Object.keys(remote)]);
@@ -1422,36 +1458,47 @@ function subscribe(uid) {
   const gen = ++listenGen;
   unsub = fbOnSnapshot(progressRef(uid), (snap) => {
     if (gen !== listenGen) return;
-    listenRetriedFor = "";
-    if (syncBad && fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
+    listenFails = 0;
+    cloudConnected = true;
+    clearListenRetry();
+    if (syncBad || syncText === "연결 중…" || syncText === "기록을 맞추는 중…") {
       flushErrorShown = false;
-      setSync((fbAuth.currentUser.displayName || "계정") + "에 동기화돼요.");
+      setSync((fbAuth.currentUser && fbAuth.currentUser.displayName || "계정") + "에 동기화돼요.");
     }
     const parsed = snap.exists() ? setsFromDoc(snap.data()) : { remote: {}, tombs: {} };
     applyRemoteDoc(parsed.remote, parsed.tombs);
-  }, async (err) => {
+  }, (err) => {
     if (gen !== listenGen) return;
     console.warn("기록 문서 구독", err);
     err.op = "기록 문서 구독";
-    if (isDenied(err) && listenRetriedFor !== uid && fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
-      listenRetriedFor = uid;
-      try {
-        await waitForAuth(fbAuth.currentUser);
-        if (gen !== listenGen) return;
-        if (fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
-          subscribe(uid);
-          return;
-        }
-      } catch (retryErr) { console.warn(retryErr); }
-    }
-    if (gen !== listenGen) return;
+    if (unsub) { unsub(); unsub = null; }
+    cloudConnected = false;
     if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
-    reportCloudError(err, "기록 문서 구독");
+    if (!shouldRetry(err) || listenFails >= RETRY_WAITS.length) {
+      if (isDenied(err)) reportCloudError(err, "기록 문서 구독", true);
+      else setSync("연결 중…");
+      return;
+    }
+    const wait = RETRY_WAITS[listenFails++];
+    setSync("연결 중…");
+    clearListenRetry();
+    listenRetryTimer = setTimeout(async () => {
+      if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+      try { await ensureToken(fbAuth.currentUser, true); }
+      catch (retryErr) { console.warn(retryErr); }
+      if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+      subscribe(uid);
+    }, wait);
   });
 }
 async function enterSignedIn(user) {
   const gen = ++authGen;
+  connectBusy = true;
   currentUser = user;
+  cloudConnected = false;
+  listenFails = 0;
+  clearListenRetry();
+  if (unsub) { unsub(); unsub = null; }
   $("btn-login").hidden = true;
   $("user").hidden = false;
   $("who").textContent = user.displayName || user.email || "로그인됨";
@@ -1459,26 +1506,65 @@ async function enterSignedIn(user) {
   $("avatar").alt = "";
   $("avatar").hidden = !user.photoURL;
   setSync("기록을 맞추는 중…");
+  let lastErr = null;
   try {
-    await waitForAuth(user);
+    for (let attempt = 0; attempt <= RETRY_WAITS.length; attempt++) {
+      if (gen !== authGen) return;
+      if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) return;
+      try {
+        await ensureToken(user, attempt > 0);
+        if (gen !== authGen) return;
+        if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) return;
+        await reconcile(user.uid);
+        if (gen !== authGen) return;
+        if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) return;
+        listenFails = 0;
+        subscribe(user.uid);
+        cloudConnected = true;
+        flushErrorShown = false;
+        setSync((user.displayName || "계정") + "에 동기화돼요.");
+        if (dirty.size) {
+          clearTimeout(flushTimer);
+          flushTimer = setTimeout(flushDirty, 200);
+        }
+        return;
+      } catch (err) {
+        lastErr = err;
+        console.warn(err);
+        if (gen !== authGen) return;
+        if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) return;
+        if (!shouldRetry(err) || attempt === RETRY_WAITS.length) break;
+        setSync("연결 중…");
+        await sleep(RETRY_WAITS[attempt]);
+      }
+    }
+    cloudConnected = false;
     if (gen !== authGen) return;
-    if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) return;
-    await reconcile(user.uid);
-    if (gen !== authGen) return;
-    if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) return;
-    listenRetriedFor = "";
-    flushErrorShown = false;
-    subscribe(user.uid);
-    setSync((user.displayName || "계정") + "에 동기화돼요.");
-  } catch (err) {
-    if (gen !== authGen) return;
-    console.warn(err);
-    reportCloudError(err, "기록 문서 읽기");
+    if (lastErr && isDenied(lastErr)) reportCloudError(lastErr, lastErr.op || "기록 문서 읽기", true);
+    else if (lastErr) setSync("연결 중…");
+  } finally {
+    if (gen === authGen) connectBusy = false;
   }
+}
+function retryConnect() {
+  const user = fbAuth && fbAuth.currentUser;
+  hideToast();
+  flushErrorShown = false;
+  listenFails = 0;
+  if (!user) return;
+  enterSignedIn(user);
+}
+function maybeReconnect() {
+  const user = fbAuth && fbAuth.currentUser;
+  if (!user || cloudConnected || connectBusy) return;
+  enterSignedIn(user);
 }
 function enterSignedOut() {
   authGen++;
-  listenRetriedFor = "";
+  cloudConnected = false;
+  connectBusy = false;
+  listenFails = 0;
+  clearListenRetry();
   if (unsub) { unsub(); unsub = null; }
   currentUser = null;
   $("user").hidden = true;
@@ -1519,6 +1605,8 @@ async function logout() {
 let fbGoogle = null;
 let fbSignIn = null;
 let fbSignOut = null;
+let fbOnIdTokenChanged = null;
+let fbApp = null;
 
 async function bootFirebase() {
   if (!configReady(FIREBASE_CONFIG)) {
@@ -1530,8 +1618,9 @@ async function bootFirebase() {
     const appMod = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js");
     const authMod = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js");
     const fsMod = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js");
-    const app = appMod.initializeApp(FIREBASE_CONFIG);
-    fbAuth = authMod.getAuth(app);
+    fbApp = appMod.initializeApp(FIREBASE_CONFIG);
+    fbAuth = authMod.getAuth(fbApp);
+    fbOnIdTokenChanged = authMod.onIdTokenChanged;
     fbGoogle = authMod.GoogleAuthProvider;
     fbSignIn = authMod.signInWithPopup;
     fbSignOut = authMod.signOut;
@@ -1539,27 +1628,24 @@ async function bootFirebase() {
       await authMod.setPersistence(fbAuth, authMod.browserLocalPersistence);
     } catch (e) { /* private mode still works for the session */ }
     try {
-      fbDb = fsMod.initializeFirestore(app, {
+      fbDb = fsMod.initializeFirestore(fbApp, {
         localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() })
       });
     } catch (e) {
-      try { fbDb = fsMod.initializeFirestore(app, { localCache: fsMod.memoryLocalCache() }); }
-      catch (e2) { fbDb = fsMod.getFirestore(app); }
+      fbDb = fsMod.getFirestore(fbApp);
     }
     fbDoc = fsMod.doc;
     fbCollection = fsMod.collection;
-    fbGetDoc = fsMod.getDoc;
+    fbGetDoc = fsMod.getDocFromServer || fsMod.getDoc;
     fbSetDoc = fsMod.setDoc;
     fbGetDocs = fsMod.getDocs;
     fbOnSnapshot = fsMod.onSnapshot;
     fbReady = true;
-    let signingIn = false;
     authMod.onAuthStateChanged(fbAuth, (user) => {
       if (user) {
-        if (activeUid === user.uid && (unsub || signingIn)) return;
+        if (activeUid === user.uid && (cloudConnected || connectBusy)) return;
         activeUid = user.uid;
-        signingIn = true;
-        enterSignedIn(user).finally(() => { signingIn = false; });
+        enterSignedIn(user);
       } else {
         activeUid = "";
         enterSignedOut();
@@ -1576,7 +1662,15 @@ async function bootFirebase() {
 $("editor-close").addEventListener("click", closeEditor);
 $("editor").addEventListener("click", (e) => { if (e.target === $("editor")) closeEditor(); });
 $("editor-add").addEventListener("click", () => { if (editorId) addReviewDate(editorId, $("editor-new").value); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") maybeReconnect();
+});
+window.addEventListener("online", () => { maybeReconnect(); });
 document.body.addEventListener("click", (e) => {
+  if (e.target.closest("[data-act=retry-cloud]")) {
+    retryConnect();
+    return;
+  }
   if (e.target.closest("#brand")) {
     ui.tab = "today";
     ui.viewDate = todayISO();
