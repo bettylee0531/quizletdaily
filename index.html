@@ -1198,7 +1198,7 @@ async function flushDirty() {
   if (!dirty.size) return;
   dirty.clear();
   flushBusy = true;
-  setSync("동기화하는 중…");
+  if (!cloudConnected) setSync("동기화하는 중…");
   let lastErr = null;
   try {
     for (let attempt = 0; attempt <= RETRY_WAITS.length; attempt++) {
@@ -1213,7 +1213,7 @@ async function flushDirty() {
         console.warn(err);
         if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
         if (!shouldRetry(err) || attempt === RETRY_WAITS.length) break;
-        setSync("연결 중…");
+        if (!cloudConnected) setSync("연결 중…");
         await sleep(RETRY_WAITS[attempt]);
       }
     }
@@ -1221,15 +1221,14 @@ async function flushDirty() {
       dirty.add("pending");
       if (fbAuth.currentUser && fbAuth.currentUser.uid === uid && isDenied(lastErr)) {
         reportCloudError(lastErr, "기록 문서 쓰기", true);
-      } else if (fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
-        setSync("연결 중…");
       }
       return;
     }
     flushErrorShown = false;
     cloudConnected = true;
     if (fbAuth.currentUser && fbAuth.currentUser.uid === uid) {
-      setSync((fbAuth.currentUser.displayName || "계정") + "에 동기화돼요.");
+      const line = syncLine(fbAuth.currentUser);
+      if (syncText !== line) setSync(line);
     }
     if (dirty.size) {
       clearTimeout(flushTimer);
@@ -1421,11 +1420,16 @@ async function reconcile(uid) {
 let authGen = 0;
 let cloudConnected = false;
 let connectBusy = false;
+let connectStarts = 0;
 let listenFails = 0;
 let listenRetryTimer = null;
+const MAX_CONNECT_STARTS = 8;
 function clearListenRetry() {
   clearTimeout(listenRetryTimer);
   listenRetryTimer = null;
+}
+function syncLine(user) {
+  return ((user && user.displayName) || "계정") + "에 동기화돼요.";
 }
 function applyRemoteDoc(remote, remoteTombs) {
   let changed = absorbTombs(remoteTombs);
@@ -1456,14 +1460,16 @@ function subscribe(uid) {
   if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
   if (unsub) { unsub(); unsub = null; }
   const gen = ++listenGen;
+  let gotSnap = false;
   unsub = fbOnSnapshot(progressRef(uid), (snap) => {
     if (gen !== listenGen) return;
-    listenFails = 0;
+    gotSnap = true;
     cloudConnected = true;
     clearListenRetry();
-    if (syncBad || syncText === "연결 중…" || syncText === "기록을 맞추는 중…") {
+    const line = syncLine(fbAuth.currentUser);
+    if (syncText !== line || syncBad) {
       flushErrorShown = false;
-      setSync((fbAuth.currentUser && fbAuth.currentUser.displayName || "계정") + "에 동기화돼요.");
+      setSync(line);
     }
     const parsed = snap.exists() ? setsFromDoc(snap.data()) : { remote: {}, tombs: {} };
     applyRemoteDoc(parsed.remote, parsed.tombs);
@@ -1471,32 +1477,40 @@ function subscribe(uid) {
     if (gen !== listenGen) return;
     console.warn("기록 문서 구독", err);
     err.op = "기록 문서 구독";
+    if (gotSnap) return;
     if (unsub) { unsub(); unsub = null; }
     cloudConnected = false;
     if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
     if (!shouldRetry(err) || listenFails >= RETRY_WAITS.length) {
       if (isDenied(err)) reportCloudError(err, "기록 문서 구독", true);
-      else setSync("연결 중…");
       return;
     }
     const wait = RETRY_WAITS[listenFails++];
     setSync("연결 중…");
     clearListenRetry();
     listenRetryTimer = setTimeout(async () => {
+      if (listenFails > RETRY_WAITS.length) return;
       if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+      if (cloudConnected && unsub) return;
       try { await ensureToken(fbAuth.currentUser, true); }
       catch (retryErr) { console.warn(retryErr); }
       if (!fbAuth.currentUser || fbAuth.currentUser.uid !== uid) return;
+      if (cloudConnected && unsub) return;
       subscribe(uid);
     }, wait);
   });
 }
-async function enterSignedIn(user) {
+async function enterSignedIn(user, force) {
+  if (!user) return;
+  if (!force && cloudConnected && activeUid === user.uid && unsub) return;
+  if (connectBusy && !force) return;
+  if (!force && connectStarts >= MAX_CONNECT_STARTS) return;
+  connectStarts++;
   const gen = ++authGen;
   connectBusy = true;
   currentUser = user;
+  activeUid = user.uid;
   cloudConnected = false;
-  listenFails = 0;
   clearListenRetry();
   if (unsub) { unsub(); unsub = null; }
   $("btn-login").hidden = true;
@@ -1518,11 +1532,10 @@ async function enterSignedIn(user) {
         await reconcile(user.uid);
         if (gen !== authGen) return;
         if (!fbAuth.currentUser || fbAuth.currentUser.uid !== user.uid) return;
-        listenFails = 0;
         subscribe(user.uid);
         cloudConnected = true;
         flushErrorShown = false;
-        setSync((user.displayName || "계정") + "에 동기화돼요.");
+        setSync(syncLine(user));
         if (dirty.size) {
           clearTimeout(flushTimer);
           flushTimer = setTimeout(flushDirty, 200);
@@ -1551,18 +1564,21 @@ function retryConnect() {
   hideToast();
   flushErrorShown = false;
   listenFails = 0;
+  connectStarts = 0;
   if (!user) return;
-  enterSignedIn(user);
+  enterSignedIn(user, true);
 }
 function maybeReconnect() {
   const user = fbAuth && fbAuth.currentUser;
-  if (!user || cloudConnected || connectBusy) return;
-  enterSignedIn(user);
+  if (!user || cloudConnected || connectBusy || unsub) return;
+  if (connectStarts >= MAX_CONNECT_STARTS) return;
+  enterSignedIn(user, false);
 }
 function enterSignedOut() {
   authGen++;
   cloudConnected = false;
   connectBusy = false;
+  connectStarts = 0;
   listenFails = 0;
   clearListenRetry();
   if (unsub) { unsub(); unsub = null; }
@@ -1641,11 +1657,14 @@ async function bootFirebase() {
     fbGetDocs = fsMod.getDocs;
     fbOnSnapshot = fsMod.onSnapshot;
     fbReady = true;
+    let seenUid = "";
     authMod.onAuthStateChanged(fbAuth, (user) => {
+      const uid = user ? user.uid : "";
+      if (uid === seenUid) return;
+      seenUid = uid;
       if (user) {
-        if (activeUid === user.uid && (cloudConnected || connectBusy)) return;
         activeUid = user.uid;
-        enterSignedIn(user);
+        enterSignedIn(user, false);
       } else {
         activeUid = "";
         enterSignedOut();
